@@ -282,16 +282,38 @@ final class Senses {
 		}
 	}
 
+	// The game's advancement display differs by Minecraft version, so two of its parts are looked up by name: up to 26.2
+	// shouldAnnounceChat() and getTitle(); from 26.3, where it is a record, announceToChat() and title(). Looked up when the
+	// mod starts, so a version where neither name fits stops the in-game tests instead of going quiet.
+	private static final java.lang.reflect.Method ANNOUNCES = displayPart(boolean.class, "shouldAnnounceChat", "announceToChat");
+	private static final java.lang.reflect.Method TITLE = displayPart(net.minecraft.network.chat.Component.class, "getTitle", "title");
+
+	private static java.lang.reflect.Method displayPart(Class<?> type, String... names) {
+		for (String n : names) {
+			try {
+				java.lang.reflect.Method m = DisplayInfo.class.getMethod(n);
+				if (type.isAssignableFrom(m.getReturnType())) return m;
+			} catch (NoSuchMethodException e) {
+				// (the other version's name)
+			}
+		}
+		throw new ExceptionInInitializerError("DisplayInfo has no " + String.join(" or ", names) + " giving " + type.getSimpleName());
+	}
+
 	private void watchAdvancements(ServerPlayer p) {
 		Set<String> now = new HashSet<>();
 		List<String> fresh = new java.util.ArrayList<>();
 		for (AdvancementHolder h : server.getAdvancements().getAllAdvancements()) {
 			DisplayInfo d = h.value().display().orElse(null);
-			if (d == null || !d.shouldAnnounceChat() || h.value().isRoot()) continue;
-			if (!p.getAdvancements().getOrStartProgress(h).isDone()) continue;
-			String id = h.id().toString();
-			now.add(id);
-			if (doneAdvancements != null && !doneAdvancements.contains(id)) fresh.add(d.getTitle().getString());
+			try {
+				if (d == null || !(boolean) ANNOUNCES.invoke(d) || h.value().isRoot()) continue;
+				if (!p.getAdvancements().getOrStartProgress(h).isDone()) continue;
+				String id = h.id().toString();
+				now.add(id);
+				if (doneAdvancements != null && !doneAdvancements.contains(id)) fresh.add(((net.minecraft.network.chat.Component) TITLE.invoke(d)).getString());
+			} catch (ReflectiveOperationException e) {
+				throw new IllegalStateException(e);
+			}
 		}
 		doneAdvancements = now;   // (the first look only learns what he already had)
 		for (String title : fresh) send("milestone", o("what", "advancement", "name", title, "first", true));

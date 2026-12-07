@@ -8,18 +8,18 @@ import java.nio.file.StandardOpenOption;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.Difficulty;
 import opennpc.OpenNpc;
+import opennpc.jobs.Versions;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -56,10 +56,10 @@ public class CompanionSceneTest implements FabricClientGameTest {
 		sp.getServer().runOnServer(server -> {
 			ServerPlayer p = server.getPlayerList().getPlayers().get(0);
 			ServerLevel level = (ServerLevel) p.level();
-			Mob husk = (Mob) EntityType.HUSK.create(level, EntitySpawnReason.COMMAND);
+			// (by id: the Java names of the entity types moved in Minecraft 26.3)
+			Mob husk = (Mob) Versions.entityType("husk").create(level, EntitySpawnReason.COMMAND);
 			if (husk == null) return;
-			Vec3 look = p.getLookAngle();
-			double n = Math.max(1e-6, Math.hypot(look.x, look.z)), lx = look.x / n, lz = look.z / n;
+			double yaw = Math.toRadians(p.getYRot()), lx = -Math.sin(yaw), lz = Math.cos(yaw);   // (the way he faces, flat)
 			husk.snapTo(p.getX() + lx * 9 - lz * 3, p.getY(), p.getZ() + lz * 9 + lx * 3, p.getYRot() + 180, 0);
 			husk.getAttribute(Attributes.MAX_HEALTH).setBaseValue(40);
 			husk.setHealth(40);
@@ -67,6 +67,19 @@ public class CompanionSceneTest implements FabricClientGameTest {
 			level.addFreshEntity(husk);
 			husk.setTarget(p);
 		});
+	}
+
+	/**
+	 * The game fills the screen for the recording. Looked up by name: Minecraft 26.3 draws through a new graphics layer, and
+	 * where its window has no such switch the scene runs in the window.
+	 */
+	private static void fillScreen(Minecraft mc) {
+		try {
+			Object w = Minecraft.class.getMethod("getWindow").invoke(mc);
+			if (!(boolean) w.getClass().getMethod("isFullscreen").invoke(w)) w.getClass().getMethod("toggleFullScreen").invoke(w);
+		} catch (ReflectiveOperationException | ClassCastException e) {
+			OpenNpc.LOG.warn("scene: no full screen ({})", e.toString());
+		}
 	}
 
 	/** Whether the app's call takes game events now; null on a build without game events. */
@@ -118,7 +131,7 @@ public class CompanionSceneTest implements FabricClientGameTest {
 			ctx.waitFor(mc -> CompanionClientTest.ana(mc) != null, 1200);
 			ctx.waitFor(mc -> { var a = CompanionClientTest.ana(mc); return a != null && a.distanceTo(mc.player) < 6; }, 600);
 			CompanionClientTest.faceAna(ctx);
-			ctx.runOnClient(mc -> { if (!mc.getWindow().isFullscreen()) mc.getWindow().toggleFullScreen(); });   // (the game fills the screen for the recording)
+			ctx.runOnClient(CompanionSceneTest::fillScreen);
 
 			// the app's call starts now; the scene waits for its events key
 			beat("ready", "the game is ready; the call can start");

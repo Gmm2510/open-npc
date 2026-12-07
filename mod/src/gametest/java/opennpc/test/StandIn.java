@@ -26,6 +26,10 @@ final class StandIn implements AutoCloseable {
 	}
 
 	final List<JsonObject> seen = new CopyOnWriteArrayList<>();
+	/** Game events the mod sent (POST /v1/events), with the time each arrived. Only with events on and a call. */
+	final List<JsonObject> events = new CopyOnWriteArrayList<>();
+	private volatile boolean eventsOn = false;
+	static final String KEY = "standin-events";
 	private final HttpServer server;
 	private final boolean door;
 	private final Function<String, Reply> reply;
@@ -54,6 +58,9 @@ final class StandIn implements AutoCloseable {
 
 	void setCall(boolean v) { synchronized (lock) { call = v; lock.notifyAll(); } }
 
+	/** The door hands out an events key during a call (an app that takes game events). */
+	void setEvents(boolean v) { synchronized (lock) { eventsOn = v; lock.notifyAll(); } }
+
 	/** The companion picked in the app (null: the door gives no name). A door that is waiting answers at once. */
 	void setName(String v) { synchronized (lock) { name = v; lock.notifyAll(); } }
 
@@ -69,6 +76,7 @@ final class StandIn implements AutoCloseable {
 			if (x.getRequestMethod().equals("GET") && path.equals("/v1/wait")) { waitDoor(x); return; }
 			if (x.getRequestMethod().equals("GET") && path.equals("/v1/models")) { send(x, 200, "{\"data\":[{\"id\":\"stand-in\"}]}"); return; }
 			if (x.getRequestMethod().equals("POST") && path.equals("/v1/chat/completions")) { chat(x); return; }
+			if (x.getRequestMethod().equals("POST") && path.equals("/v1/events")) { events(x); return; }
 			send(x, 404, "{}");
 		} catch (Exception e) {
 			send(x, 500, "{}");
@@ -98,9 +106,19 @@ final class StandIn implements AutoCloseable {
 			b.addProperty("call", call);
 			b.addProperty("words", words);
 			if (name != null) b.addProperty("name", name);
+			if (call && eventsOn) b.addProperty("obs", KEY);
 			body = b.toString();
 		}
 		send(x, 200, body);
+	}
+
+	private void events(HttpExchange x) throws IOException {
+		JsonObject j = JsonParser.parseString(new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+		if (!eventsOn) { send(x, 404, "{}"); return; }
+		boolean ok; synchronized (lock) { ok = call && j.has("key") && KEY.equals(j.get("key").getAsString()); }
+		if (!ok) { send(x, 403, "{}"); return; }
+		for (var e : j.getAsJsonArray("events")) { JsonObject o = e.getAsJsonObject().deepCopy(); o.addProperty("arrived", System.currentTimeMillis() / 1000.0); events.add(o); }
+		send(x, 200, "{\"acked\":[]}");
 	}
 
 	private void chat(HttpExchange x) throws IOException {

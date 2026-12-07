@@ -717,7 +717,10 @@ public class CompanionEntity extends PathfinderMob implements InventoryCarrier {
 	@Override
 	public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
 		Entity by = source.getEntity();
-		if (by != null && ownerId != null && ownerId.equals(by.getUUID())) return false;   // the owner's stray hits don't hurt her
+		if (by != null && ownerId != null && ownerId.equals(by.getUUID())) {   // the owner's stray hits don't hurt her
+			if (OpenNpc.manager() != null && events == null) OpenNpc.manager().ownerHitHer();   // (but she notices)
+			return false;
+		}
 		boolean hurt = super.hurtServer(level, source, damage);
 		if (hurt && OpenNpc.manager() != null && this.isAlive() && events == null) {
 			OpenNpc.manager().hurt(this, source);

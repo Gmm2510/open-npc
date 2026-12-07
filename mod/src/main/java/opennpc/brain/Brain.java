@@ -81,6 +81,11 @@ public final class Brain {
 	private volatile Boolean waitOn = null;   // null: not known yet
 	private volatile String appName = "";     // the name the app at the wait door gives her ("" for none)
 	private Thread waitThread;
+	/** Game events as they happen, for an app that takes them (its wait door gives a key during a call). */
+	public final Events events;
+	// (the player's settings for what she does on her own, if the app gives them: initiative "orders" | "assist" | "free",
+	// help "handsoff" | "wingman" | "carry"; null when no app gives them, and she does what she always did)
+	private volatile String initiative = null, help = null;
 	/** Runs on the game's main thread when the app's name for her changes. */
 	public Runnable onAppName = () -> {};
 
@@ -93,7 +98,11 @@ public final class Brain {
 		this.model = model == null ? "" : model.trim();
 		this.speak = speakInChat == null ? "auto" : speakInChat.trim().toLowerCase();
 		this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).version(HttpClient.Version.HTTP_1_1).build();
+		this.events = new Events(http, main, this.url, this.key, log);
 	}
+
+	/** The player's setting for what she does on her own ("initiative" or "help"), or null when no app gives one. */
+	public String dial(String name) { return name.equals("initiative") ? initiative : name.equals("help") ? help : null; }
 
 	public String url() { return url; }
 	public int asks() { return asks; }
@@ -139,6 +148,7 @@ public final class Brain {
 	/** Once per server tick. */
 	public void tick() {
 		ticks++;
+		if (!stopped) events.tick();   // (game events go on their own, whatever the questions are doing)
 		if (stopped || busy || reasons.isEmpty()) return;
 		if (ticks < lastAskTick + MIN_GAP_TICKS) return;
 		ask();
@@ -380,6 +390,15 @@ public final class Brain {
 				if (nowCall && !call) main.execute(() -> want("call"));
 				since = words;
 				call = nowCall;
+				// (game events: the app's key for this call, if it takes them; and what she may do on her own, if it says)
+				events.door(nowCall, j.has("obs") && j.get("obs").isJsonPrimitive() ? j.get("obs").getAsString() : null);
+				if (j.has("dials") && j.get("dials").isJsonObject()) {
+					JsonObject d = j.getAsJsonObject("dials");
+					String ini = d.has("initiative") && d.get("initiative").isJsonPrimitive() ? d.get("initiative").getAsString() : "assist";
+					String hlp = d.has("help") && d.get("help").isJsonPrimitive() ? d.get("help").getAsString() : "wingman";
+					if (!ini.equals(initiative) || !hlp.equals(help)) log.accept("on her own: " + ini + ", help: " + hlp);
+					initiative = ini; help = hlp;
+				}
 			} catch (InterruptedException e) {
 				return;
 			} catch (Exception e) {

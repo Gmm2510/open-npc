@@ -14,7 +14,8 @@
 			"opennpc.test.BuildFarmGameTests"
 		],
 		"fabric-client-gametest": [
-			"opennpc.test.CompanionClientTest"
+			"opennpc.test.CompanionClientTest",
+			"opennpc.test.CompanionSceneTest"
 		]
 	}
 }

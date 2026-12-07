@@ -37,6 +37,11 @@ public final class CompanionManager {
 		String companion = "";
 		/** Her last known mode, so a companion told to stay somewhere far away is not brought back. */
 		String mode = "FOLLOW";
+		/** (game events) the kinds of monster they have fought, and the places reached, in this world: firsts are news */
+		java.util.Set<String> seenFoes = new java.util.HashSet<>();
+		java.util.Set<String> places = new java.util.HashSet<>();
+		java.util.Set<String> seenFoes() { if (seenFoes == null) seenFoes = new java.util.HashSet<>(); return seenFoes; }
+		java.util.Set<String> places() { if (places == null) places = new java.util.HashSet<>(); return places; }
 	}
 
 	private final MinecraftServer server;
@@ -52,6 +57,8 @@ public final class CompanionManager {
 	private int freeTicks = 0;
 	private int missing = 0;          // checks in a row (every 10 s) that she wasn't in the loaded world
 	private long lastHurtLine = 0;
+	/** What she notices, as game events for an app that takes them. */
+	private final Senses senses;
 
 	public CompanionManager(MinecraftServer server, Path configFile) {
 		this.server = server;
@@ -72,12 +79,15 @@ public final class CompanionManager {
 		}, this::say, this::summon);
 		this.body.onCommand = () -> freeTicks = 0;
 		this.body.afterCommand = c -> { String m = c.mode() == CompanionEntity.Mode.STAY ? "STAY" : "FOLLOW"; if (!m.equals(state.mode)) { state.mode = m; saveState(); } };
+		this.senses = new Senses(this, server, () -> brain, state, this::saveState);
 		this.brain = newBrain();
 	}
 
 	private Brain newBrain() {
 		Brain b = new Brain(body, server, cfg.ai.url, cfg.key(), cfg.ai.model, cfg.speakInChat, line -> OpenNpc.LOG.info("[Open NPC] [ai] {}", line));
 		b.onAppName = this::nameChanged;
+		b.events.player = () -> { ServerPlayer o = owner(); return o != null ? o.getGameProfile().name() : state.ownerName; };
+		if (senses != null) b.events.onOn = senses::eventsOn;
 		OpenNpc.LOG.info("[Open NPC] her AI is at {}", b.url());
 		return b;
 	}
@@ -251,6 +261,7 @@ public final class CompanionManager {
 
 	public void ownerChangedLevel(ServerPlayer p) {
 		if (!isOwner(p)) return;
+		senses.levelChanged(p);
 		CompanionEntity c = companion();
 		if (c != null && c.mode() != CompanionEntity.Mode.STAY && c.level() != p.level()) bringToOwner(c, p);
 	}
@@ -261,8 +272,9 @@ public final class CompanionManager {
 		brain.tick();
 		ServerPlayer o = owner();
 		if (o == null || !OpenNpc.autoCompanion) return;
+		senses.tick(o, companion());   // (game events: what she notices, for an app that takes them)
 		if (respawnIn > 0 && --respawnIn == 0) {
-			if (summon(o) != null) event("companion_revived", Map.of(), false);
+			if (summon(o) != null) { event("companion_revived", Map.of(), false); senses.companionBack(); }
 		}
 		if (lookIn > 0 && --lookIn == 0 && respawnIn <= 0) {
 			CompanionEntity c = companion();
@@ -298,6 +310,7 @@ public final class CompanionManager {
 	public void event(String event, Map<String, String> data, boolean high) {
 		if (event.startsWith("task_")) OpenNpc.LOG.info("[Open NPC] {} {}", event.replace('_', ' '), data);
 		brain.event(event, data, high);
+		if (event.startsWith("task_")) senses.taskEvent(event, data, companion());
 	}
 
 	public void hurt(CompanionEntity c, DamageSource source) {
@@ -314,14 +327,22 @@ public final class CompanionManager {
 	public void died(CompanionEntity c, DamageSource source) {
 		if (!c.getUUID().toString().equals(state.companion)) return;
 		cached = null;
+		senses.companionDied(c, source);
 		event("companion_downed", Map.of("cause", source.getLocalizedDeathMessage(c).getString()), false);
 		respawnIn = 200;
 	}
 
 	public void ownerDied(ServerPlayer p, DamageSource source) {
 		if (!isOwner(p)) return;
+		senses.ownerDied(p, source);
 		event("player_died", Map.of("cause", source.getLocalizedDeathMessage(p).getString()), false);
 	}
+
+	/** Any living thing took damage (Fabric's after-damage event). */
+	public void afterDamage(net.minecraft.world.entity.LivingEntity e, DamageSource source, float taken) { senses.damaged(e, source, taken, owner(), companion()); }
+
+	/** The owner hit her: his hits don't hurt her, but she notices. */
+	public void ownerHitHer() { senses.ownerHitHer(); }
 
 	// ---------------------------------------------------------------- chat and saving
 

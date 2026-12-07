@@ -77,6 +77,7 @@ public class OpenNpc implements ModInitializer {
 		ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) -> { if (manager != null) manager.chat(sender, message.signedContent()); });
 		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> { if (manager != null && entity instanceof CompanionEntity c) manager.loaded(c); });
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, from, to) -> { if (manager != null) manager.ownerChangedLevel(player); });
+		ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseTaken, taken, blocked) -> { if (manager != null && taken > 0) manager.afterDamage(entity, source, taken); });
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> { if (manager != null && entity instanceof ServerPlayer p) manager.ownerDied(p, source); });
 		CommandRegistrationCallback.EVENT.register((dispatcher, access, env) -> commands(dispatcher));
 		LOG.info("Open NPC is ready");

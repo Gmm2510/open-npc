@@ -35,6 +35,7 @@ public class CompanionClientTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext ctx) {
+		if (CompanionSceneTest.flag() != null) return;   // (a scripted scene for a recording runs instead: CompanionSceneTest)
 		StandIn ai = StandIn.start(false, user -> {
 			if (user.contains("typed to you: \"wait here\"")) return new StandIn.Reply("stay", "ok, I'll wait right here");
 			if (user.contains("typed to you: \"come here\"")) return new StandIn.Reply("come", "coming!");
@@ -262,7 +263,7 @@ public class CompanionClientTest implements FabricClientGameTest {
 	// Two things the test uses sit in different places from one version to the next, so they are looked up by name:
 	// the wait for the world to be drawn (Fabric's test API: getClientLevel() up to 26.2, getConnection() from 26.3), and
 	// the chat on screen (Minecraft: gui.getChat() up to 26.2, gui.hud.getChat() from 26.3).
-	private static void waitForChunksRender(TestSingleplayerContext sp) {
+	static void waitForChunksRender(TestSingleplayerContext sp) {
 		try {
 			java.lang.reflect.Method world;
 			try {
@@ -294,7 +295,7 @@ public class CompanionClientTest implements FabricClientGameTest {
 		}
 	}
 
-	private static void writeConfig(String url) {
+	static void writeConfig(String url) {
 		Path f = FabricLoader.getInstance().getConfigDir().resolve("opennpc.json");
 		JsonObject ai = new JsonObject();
 		ai.addProperty("url", url);
@@ -315,7 +316,7 @@ public class CompanionClientTest implements FabricClientGameTest {
 		}
 	}
 
-	private static @Nullable CompanionEntity ana(Minecraft mc) {
+	static @Nullable CompanionEntity ana(Minecraft mc) {
 		if (mc.level == null || mc.player == null) return null;
 		List<CompanionEntity> l = mc.level.getEntitiesOfClass(CompanionEntity.class, mc.player.getBoundingBox().inflate(64));
 		return l.isEmpty() ? null : l.get(0);
@@ -372,7 +373,7 @@ public class CompanionClientTest implements FabricClientGameTest {
 		throw new AssertionError("she did not get to " + mode + " within " + maxTicks + " ticks");
 	}
 
-	private static void faceAna(ClientGameTestContext ctx) {
+	static void faceAna(ClientGameTestContext ctx) {
 		float[] yp = ctx.computeOnClient(mc -> {
 			CompanionEntity a = ana(mc);
 			if (a == null) return new float[] {mc.player.getYRot(), 0};

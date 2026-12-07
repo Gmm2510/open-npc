@@ -402,6 +402,59 @@ public class CompanionGameTests {
 		});
 	}
 
+	// Game events, as they happen, for an app that takes them: with a call and the app's events key, an event goes out at once
+	// (a death within a second, without anyone talking or anything asked); after the call, nothing goes out.
+	@GameTest(environment = "opennpc-test:solo_ai_events", maxTicks = 6000)
+	public void game_events_go_out_during_a_call(GameTestHelper h) {
+		Scene s = scene(h, 12, 12, 2, 2);
+		StandIn ai = StandIn.start(true, user -> new StandIn.Reply(null, "nothing to do"));
+		ai.setEvents(true);
+		List<String> chat = new ArrayList<>();
+		Brain brain = brainFor(s, ai, chat);
+		brain.events.player = () -> "Tester";
+		brain.start();
+		int[] step = {0};
+		long[] at = {0};
+		h.onEachTick(() -> {
+			long now = System.currentTimeMillis();
+			switch (step[0]) {
+				case 0 -> { if (Boolean.TRUE.equals(brain.waitDoor())) { check(h, !brain.events.on(), "no call: no events key"); ai.setCall(true); at[0] = now; step[0] = 1; } }
+				case 1 -> {
+					if (brain.events.on()) {
+						JsonObject f = new JsonObject(); f.addProperty("who", "player");
+						brain.events.send("died", f);
+						at[0] = now; step[0] = 2;
+					} else if (now - at[0] > 30000) h.fail("the app's events key never came");
+				}
+				case 2 -> {
+					var died = ai.events.stream().filter(e -> e.get("k").getAsString().equals("died")).findFirst();
+					if (died.isPresent()) {
+						var start = ai.events.stream().filter(e -> e.get("k").getAsString().equals("session_start")).findFirst();
+						check(h, start.isPresent() && "Tester".equals(start.get().get("player").getAsString()), "the session starts with who he is");
+						check(h, died.get().get("arrived").getAsDouble() - died.get().get("t").getAsDouble() < 1.0, "a death goes out within a second");
+						check(h, ai.seen.size() <= 1, "no AI question for an event (" + ai.seen.size() + " asked; one at most, for the call starting)");
+						OpenNpc.LOG.info("[test] events: {}", ai.events);
+						ai.setCall(false); at[0] = now; step[0] = 3;
+					} else if (now - at[0] > 5000) h.fail("the death never went out: " + ai.events);
+				}
+				case 3 -> {
+					if (!brain.events.on()) {
+						int n = ai.events.size();
+						JsonObject f = new JsonObject(); f.addProperty("who", "her");
+						brain.events.send("died", f);
+						at[0] = now; step[0] = 4;
+						h.runAfterDelay(40, () -> {
+							check(h, ai.events.size() == n, "after the call, nothing goes out (" + (ai.events.size() - n) + " more)");
+							check(h, brain.dial("initiative") == null, "no app settings: she does what she always did");
+							brain.stop(); ai.close(); s.done();
+						});
+					} else if (now - at[0] > 30000) h.fail("the events key stayed after the call");
+				}
+				default -> {}
+			}
+		});
+	}
+
 	// (the test server runs its ticks as fast as it can, 900 in under a second on one run, while the stand-in answers in real time:
 	// time is measured by the clock here, there are ticks to spare, and a new name is only set while her door question waits)
 	@GameTest(environment = "opennpc-test:solo_ai_name", maxTicks = 6000)

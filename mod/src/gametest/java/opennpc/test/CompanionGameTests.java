@@ -455,6 +455,27 @@ public class CompanionGameTests {
 		});
 	}
 
+	// The events key comes on the wait door's thread and the new session starts on the game's: nothing is on until the game's
+	// thread has started the session, so nothing can go in and then be wiped by the restart (a death was lost that way on 26.3).
+	@GameTest(environment = "opennpc-test:solo_lines", maxTicks = 20)
+	public void events_start_after_the_new_session(GameTestHelper h) {
+		java.util.ArrayDeque<Runnable> game = new java.util.ArrayDeque<>();   // (the game's thread, run by hand here)
+		opennpc.brain.Events ev = new opennpc.brain.Events(java.net.http.HttpClient.newHttpClient(), game::add, "http://127.0.0.1:9/v1", "", line -> {});
+		ev.door(true, "key-1");
+		check(h, !ev.on(), "the key came, the session hasn't started yet: not on");
+		while (!game.isEmpty()) game.poll().run();
+		check(h, ev.on(), "the session started: on");
+		ev.door(true, "key-1");
+		check(h, game.isEmpty(), "the same key again: no new session");
+		ev.door(true, "key-2");
+		check(h, !ev.on() && game.size() == 1, "a new call's key: off until its session starts");
+		while (!game.isEmpty()) game.poll().run();
+		check(h, ev.on(), "its session started: on");
+		ev.door(false, null);
+		check(h, !ev.on(), "the call ended: off at once");
+		h.succeed();
+	}
+
 	// (the test server runs its ticks as fast as it can, 900 in under a second on one run, while the stand-in answers in real time:
 	// time is measured by the clock here, there are ticks to spare, and a new name is only set while her door question waits)
 	@GameTest(environment = "opennpc-test:solo_ai_name", maxTicks = 6000)

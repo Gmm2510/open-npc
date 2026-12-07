@@ -35,6 +35,7 @@ public final class Events {
 
 	// main thread only
 	private volatile String obsKey = null;
+	private volatile String doorKey = null;   // (the key the door last gave, on the door's thread: a change starts a session)
 	private volatile boolean call = false;
 	private String epoch = newEpoch();
 	private int seq = 0;
@@ -58,17 +59,20 @@ public final class Events {
 	private static String newEpoch() { return Long.toHexString(System.currentTimeMillis() / 1000) + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x10000)); }
 
 	/** True while an app's call takes game events. */
-	public boolean on() { return obsKey != null && call; }
+	public boolean on() { String k = obsKey; return k != null && call && k.equals(doorKey); }   // (a new key: off until its session starts)
 
 	/** From the wait door's answer (any thread): the call, and the events key if the app gives one. */
 	public void door(boolean nowCall, String keyOrNull) {
 		String k = nowCall && keyOrNull != null && !keyOrNull.isBlank() ? keyOrNull : null;
 		call = nowCall;
-		if (k == null ? obsKey != null : !k.equals(obsKey)) {
-			obsKey = k;
+		if (!java.util.Objects.equals(k, doorKey)) {
+			doorKey = k;
 			main.execute(() -> {
-				// (a new call is a new session for the app: it starts with session_start, and nothing from the last call goes)
+				// (a new call is a new session for the app: it starts with session_start, and nothing from the last call goes.
+				// The key is only taken here, after the restart: taken on the door's thread, a moment that came up before the
+				// restart ran was wiped by it, and a death could be lost)
 				restart();
+				obsKey = k;
 				if (k != null) { log.accept("the app takes game events: they go as they happen"); onOn.run(); }
 			});
 		}

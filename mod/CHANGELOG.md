@@ -3,6 +3,17 @@
 Each release of the mod, newest first. A release is built and tested for every Minecraft version in `versions.json`; the jar's
 name says which one it is for (`open-npc-<version>+mc<minecraft>.jar`).
 
+## 0.3.5
+
+- **She tells a voice app what happens in the game, as it happens.** During a call, an app that takes game events gets a key at
+  the wait door, and she sends it what a friend playing along would notice: deaths and revives, health getting low, a fight
+  starting and ending, monsters going after you or her, a bad fall, your hits on her, new places, rare loot, advancements, a
+  minute idle, a thunderstorm. No call or no key: nothing goes out. The app's settings for how much she does on her own reach
+  her too; with none, she does what she always did.
+- **She only warns about monsters she would really fight.** Before, she counted every monster within 16 blocks of her, even one
+  behind a wall, one far from you, or a creeper she never fights. The AI then asked her to attack, and she found nothing to
+  fight. Now she reports only the monsters near you that she can see and would take on.
+
 ## 0.3.4
 
 - **No more bursts of speed when she runs to catch up.** When she fell well behind, the game's own sprinting added 30% to her

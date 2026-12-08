@@ -70,7 +70,7 @@ public final class Fight extends Work {
 		if (ticks > lastsTicks && !guard) return done("took down " + kills);
 		if (guard && ticks > lastsTicks) return done(kills > 0 ? "took down " + kills : "all quiet");
 		// too far from the owner: let it go
-		if (target.distanceTo(c) > 20 || (o != null && target.distanceTo(o) > 16)) { target = null; return Status.RUNNING; }
+		if (!closeEnough(target, c, o)) { target = null; return Status.RUNNING; }
 		c.getLookControl().setLookAt(target, 30.0F, 30.0F);
 		if (c.isWithinMeleeAttackRange(target) && c.hasLineOfSight(target)) {
 			c.stopWalking();
@@ -86,11 +86,30 @@ public final class Fight extends Work {
 	}
 
 	private @Nullable LivingEntity nearest(ServerLevel level, @Nullable ServerPlayer o) {
-		// only monsters near the owner (or near her when he's away)
-		Vec3 centre = o != null && o.level() == level ? o.position() : c.position();
+		Vec3 centre = centre(level, c, o);
+		return inReach(level, c, o).stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(centre))).orElse(null);
+	}
+
+	/** Where she looks for a fight: around the owner, or around her when he's away. */
+	private static Vec3 centre(ServerLevel level, CompanionEntity c, @Nullable ServerPlayer o) {
+		return o != null && o.level() == level ? o.position() : c.position();
+	}
+
+	/** Whether she keeps at this one: not too far from her, nor from the owner. */
+	private static boolean closeEnough(LivingEntity e, CompanionEntity c, @Nullable ServerPlayer o) {
+		return e.distanceTo(c) <= 20 && (o == null || o.level() != e.level() || e.distanceTo(o) <= 16);
+	}
+
+	/**
+	 * The monsters she would take on right now: ones she fights at all, near the owner (or near her when he's away), in
+	 * her sight, and close enough that she keeps at them. The one rule for an attack and for the threats she reports, so
+	 * she never reports a monster that an attack then finds nothing of.
+	 */
+	public static List<LivingEntity> inReach(ServerLevel level, CompanionEntity c, @Nullable ServerPlayer o) {
+		Vec3 centre = centre(level, c, o);
 		double r = 12;
-		List<LivingEntity> l = level.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(centre, centre).inflate(r, 6, r), Fight::fightable);
-		return l.stream().filter(c::hasLineOfSight).min(Comparator.comparingDouble(e -> e.distanceToSqr(centre))).orElse(null);
+		return level.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(centre, centre).inflate(r, 6, r), Fight::fightable)
+			.stream().filter(e -> c.hasLineOfSight(e) && closeEnough(e, c, o)).toList();
 	}
 
 	@Override

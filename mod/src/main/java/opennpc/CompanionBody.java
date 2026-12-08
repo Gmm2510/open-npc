@@ -11,7 +11,6 @@ import java.util.function.Supplier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.Level;
 import java.util.function.Predicate;
 import net.minecraft.tags.ItemTags;
@@ -110,8 +109,10 @@ public final class CompanionBody implements Brain.Body {
 		if (o == null) s.put(on.isEmpty() ? "the player" : on, "not online");
 		else if (o.level() != level) s.put("distance to " + (on.isEmpty() ? "the player" : on), "in another dimension");
 		else s.put("distance to " + (on.isEmpty() ? "the player" : on), Math.round(c.distanceTo(o)) + " blocks");
+		// (only the monsters an attack would take on, by the fight's own rule: one she can't see, one too far from him, or a
+		// creeper or enderman she never fights, made the AI ask for an attack that found nothing to fight)
 		Map<String, Integer> hostile = new LinkedHashMap<>();
-		for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, c.getBoundingBox().inflate(16), e -> e instanceof Enemy && e.isAlive())) {
+		if (level instanceof ServerLevel sl) for (LivingEntity e : Fight.inReach(sl, c, o)) {
 			hostile.merge(e.getType().getDescription().getString().toLowerCase(), 1, Integer::sum);
 		}
 		if (!hostile.isEmpty()) {

@@ -243,6 +243,47 @@ public class JobGameTests {
 		});
 	}
 
+	/**
+	 * The monsters she reports are the ones an attack would take on, by the fight's own rule. Before, the report counted any
+	 * monster within 16 blocks of her, seen or not, creepers too, and the attack the AI asked for found "nothing to fight".
+	 */
+	@GameTest(environment = "opennpc-test:job_report", maxTicks = 200)
+	public void reports_only_monsters_she_would_fight(GameTestHelper h) {
+		var s = scene(h, new ArrayList<>());
+		Difficulty before = h.getLevel().getDifficulty();
+		h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+		CompanionBody body = new CompanionBody(s::ana, s::owner, () -> "Ana", () -> "Tester", line -> {}, p -> null);
+		// a stone wall between her and the north side
+		for (int x = -8; x <= 14; x++) for (int y = 0; y <= 5; y++) h.setBlock(x, y, -4, Blocks.STONE);
+		java.util.function.BiFunction<String, Vec3, net.minecraft.world.entity.Mob> put = (type, at) -> {
+			var m = (net.minecraft.world.entity.Mob) h.spawn(opennpc.jobs.Versions.entityType(type), at);
+			m.setNoAi(true);
+			return m;
+		};
+		var near = put.apply("husk", new Vec3(8, 0, 8));        // in reach: she'd fight this one
+		var creeper = put.apply("creeper", new Vec3(6, 0, 6));  // she never fights creepers
+		var far = put.apply("husk", new Vec3(17, 0, 2));        // 13 blocks from her, 15 from him: too far from him
+		var walled = put.apply("husk", new Vec3(2, 0, -8));     // 10 blocks from him, behind the wall
+		var mine = java.util.List.of(near, creeper, far, walled);
+		for (var e : s.level().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, s.owner().getBoundingBox().inflate(48), e -> e instanceof net.minecraft.world.entity.monster.Enemy && !mine.contains(e))) e.discard();
+		h.runAfterDelay(5, () -> {
+			var reach = Fight.inReach(s.level(), s.ana(), s.owner());
+			String said = body.situation().get("hostile mobs nearby");
+			OpenNpc.LOG.info("[test] report: in reach {}, says {}", reach.size(), said);
+			h.assertTrue(reach.size() == 1 && reach.get(0) == near, "only the near husk is one she'd fight (" + reach + ")");
+			h.assertTrue("a husk".equals(said), "the report names only that one (" + said + ")");
+			near.discard();
+		});
+		h.runAfterDelay(8, () -> {
+			String said = body.situation().get("hostile mobs nearby");
+			OpenNpc.LOG.info("[test] report without the near husk: {}", said);
+			h.assertTrue(said == null, "a creeper, a far husk and a walled-off husk: nothing to report as a fight (" + said + ")");
+			h.getLevel().getServer().setDifficulty(before, true);
+			for (var e : mine) if (!e.isRemoved()) e.discard();
+			h.succeed();
+		});
+	}
+
 	@GameTest(environment = "opennpc-test:job_pickup", maxTicks = 1500)
 	public void picks_up_and_hands_over(GameTestHelper h) {
 		List<String> ev = new ArrayList<>();

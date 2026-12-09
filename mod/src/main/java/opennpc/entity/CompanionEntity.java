@@ -14,7 +14,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Mth;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.ItemTags;
@@ -290,7 +289,7 @@ public class CompanionEntity extends PathfinderMob implements InventoryCarrier {
 
 	private void easeSpeed(double want) {
 		double step = want > speedNow ? 0.06 : 0.09;
-		speedNow = speedNow + Mth.clamp(want - speedNow, -step, step);
+		speedNow = speedNow + Math.clamp(want - speedNow, -step, step);
 		if (speedNow < 0.5 && want >= 0.5) speedNow = 0.5;   // (from standing: a step starts at a slow walk, not at zero)
 		this.setSprinting(speedNow > 1.1);
 		// (the game's sprinting adds 30% to her speed by itself, all in one tick: on top of her run she shot to 9 to 12 blocks a
@@ -358,7 +357,7 @@ public class CompanionEntity extends PathfinderMob implements InventoryCarrier {
 		double mine = Math.atan2(this.getZ() - c.z, this.getX() - c.x);
 		// how far round from straight behind she may stand: closer behind while they walk, beside them when they stand
 		double spread = Math.toRadians(moving ? 50 : 115);
-		double off = Mth.clamp(wrap(mine - behind), -spread, spread);
+		double off = Math.clamp(wrap(mine - behind), -spread, spread);
 		for (int i = 0; i < 9; i++) {
 			double tryOff = off + (i == 0 ? 0 : ((i + 1) / 2) * Math.toRadians(18) * (i % 2 == 0 ? 1 : -1));
 			if (Math.abs(tryOff) > Math.toRadians(140)) continue;

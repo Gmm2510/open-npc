@@ -190,7 +190,7 @@ public final class CraftJob extends Work {
 				c.getLookControl().setLookAt(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5, 30.0F, 40.0F);
 				c.swingArm();
 				level.setBlock(p, Blocks.CRAFTING_TABLE.defaultBlockState(), 3);
-				level.playSound(null, p, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1.0F, 0.8F);
+				level.playSound(null, p, Versions.sound("block.wood.place"), SoundSource.BLOCKS, 1.0F, 0.8F);
 				return p.immutable();
 			}
 		}

@@ -3,13 +3,10 @@ package opennpc.jobs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
@@ -91,11 +88,8 @@ public final class Breaker {
 		}
 		progress++;
 		if (progress % 5 == 1) c.swingArm();
-		if (progress % 4 == 1) {
-			SoundType sound = state.getSoundType();
-			level.playSound(null, target, sound.getHitSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 8.0F, sound.getPitch() * 0.5F);
-		}
-		int stage = Mth.clamp((int) (progress * 10.0F / need), 0, 9);
+		if (progress % 4 == 1) Versions.playHitSound(level, target, state);
+		int stage = Math.clamp((int) (progress * 10.0F / need), 0, 9);
 		if (stage != lastStage) { level.destroyBlockProgress(c.getId(), target, stage); lastStage = stage; }
 		if (progress < need) return Result.WORKING;
 		// broken: drops as if her tool broke it
@@ -107,7 +101,7 @@ public final class Breaker {
 			Vec3 eye = c.getEyePosition();
 			Direction face = Direction.getApproximateNearest(eye.x - centre.x, eye.y - centre.y, eye.z - centre.z);
 			for (ItemStack d : Block.getDrops(state, level, target, be, c, tool)) Block.popResourceFromFace(level, target, face, d);
-			state.spawnAfterBreak(level, target, tool, true);
+			Versions.spawnAfterBreak(state, level, target, tool, c);
 		}
 		level.destroyBlock(target, false, c);
 		clear(level);
@@ -128,7 +122,7 @@ public final class Breaker {
 		float speed = tool.isEmpty() ? 1.0F : Math.max(1.0F, tool.getDestroySpeed(state));
 		boolean right = !state.requiresCorrectToolForDrops() || (!tool.isEmpty() && tool.isCorrectToolForDrops(state));
 		float perTick = speed / hardness / (right ? 30.0F : 100.0F);
-		return Mth.clamp((int) Math.ceil(1.0F / perTick), 1, 400);
+		return Math.clamp((int) Math.ceil(1.0F / perTick), 1, 400);
 	}
 
 	/** From her eyes at `at`, the block is within reach and nothing is in the way. */

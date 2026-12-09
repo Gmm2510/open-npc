@@ -1,6 +1,9 @@
 package opennpc.jobs;
 
 import com.google.common.collect.AbstractIterator;
+import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -80,6 +83,31 @@ public final class Versions {
 		try {
 			if (SPAWN_AFTER_BREAK.getParameterCount() == 4) SPAWN_AFTER_BREAK.invoke(state, level, pos, tool, true);
 			else SPAWN_AFTER_BREAK.invoke(state, level, pos, tool, true, breaker);
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	/**
+	 * What a command takes after its name: the rest of the line as text, or a number between two ends. From 26.4 the game
+	 * has its own (StringArgument, DoubleArgument) and no longer takes the command library's, which it used up to 26.3; the
+	 * game's own are looked up by name. Either way the value is read with context.getArgument(name, String.class or Double.class).
+	 */
+	public static ArgumentType<?> greedyString() {
+		try {
+			return (ArgumentType<?>) Class.forName("net.minecraft.commands.arguments.StringArgument").getMethod("greedyString").invoke(null);
+		} catch (ClassNotFoundException older) {
+			return StringArgumentType.greedyString();
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	public static ArgumentType<?> doubleArg(double min, double max) {
+		try {
+			return (ArgumentType<?>) Class.forName("net.minecraft.commands.arguments.DoubleArgument").getMethod("doubleArg", double.class, double.class).invoke(null, min, max);
+		} catch (ClassNotFoundException older) {
+			return DoubleArgumentType.doubleArg(min, max);
 		} catch (ReflectiveOperationException e) {
 			throw new IllegalStateException(e);
 		}

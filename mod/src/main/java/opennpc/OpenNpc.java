@@ -1,8 +1,6 @@
 package opennpc;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import java.nio.file.Path;
 import net.fabricmc.api.ModInitializer;
@@ -28,6 +26,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import opennpc.entity.CompanionEntity;
+import opennpc.jobs.Versions;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -94,8 +93,8 @@ public class OpenNpc implements ModInitializer {
 			.then(Commands.literal("wave").executes(c -> act(c, "emote")))
 			.then(Commands.literal("summon").executes(OpenNpc::summon))
 			.then(Commands.literal("reload").executes(OpenNpc::reload))
-			.then(Commands.literal("name").then(Commands.argument("name", StringArgumentType.greedyString()).executes(OpenNpc::rename)))
-			.then(Commands.literal("gap").then(Commands.argument("blocks", DoubleArgumentType.doubleArg(2, 12)).executes(OpenNpc::gap))));
+			.then(Commands.literal("name").then(Commands.argument("name", Versions.greedyString()).executes(OpenNpc::rename)))
+			.then(Commands.literal("gap").then(Commands.argument("blocks", Versions.doubleArg(2, 12)).executes(OpenNpc::gap))));
 	}
 
 	/** Only her owner (or the server console) can tell her what to do with commands. */
@@ -150,7 +149,7 @@ public class OpenNpc implements ModInitializer {
 	private static int rename(CommandContext<CommandSourceStack> c) {
 		CompanionManager m = allowed(c);
 		if (m == null) return 0;
-		m.rename(StringArgumentType.getString(c, "name"));
+		m.rename(c.getArgument("name", String.class));
 		c.getSource().sendSuccess(() -> Component.literal("Her name is now " + m.name() + "."), false);
 		return 1;
 	}
@@ -158,7 +157,7 @@ public class OpenNpc implements ModInitializer {
 	private static int gap(CommandContext<CommandSourceStack> c) {
 		CompanionManager m = allowed(c);
 		if (m == null) return 0;
-		m.setGap(DoubleArgumentType.getDouble(c, "blocks"));
+		m.setGap(c.getArgument("blocks", Double.class));
 		c.getSource().sendSuccess(() -> Component.literal(m.name() + " now keeps about " + Math.round(m.config().followGap) + " blocks from you."), false);
 		return 1;
 	}

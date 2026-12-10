@@ -11,6 +11,12 @@
       "loader": "0.20.1",
       "fabric_api": "0.166.2+26.3",
       "release": true
+    },
+    {
+      "minecraft": "26.4",
+      "loader": "0.20.1",
+      "fabric_api": "0.169.2+26.4",
+      "release": true
     }
   ]
 }

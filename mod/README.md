@@ -7,7 +7,8 @@ OpenAI-style "chat completions with tools" API.
 This is the Fabric mod. The side program in the folder above (`src/`, Node and Mineflayer) is the other way to run her: as a
 second player in a private world. Both ask the AI the same way.
 
-She can follow, come and stay, chop, mine, craft, fight, pick up and hand you things, build a small house, and farm. What's in
+She can follow, come and stay, chop, mine, craft, fight, pick up and hand you things, build a house (a small wooden one, or a
+whole building from a plan, block by block), and farm. What's in
 each release: [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
@@ -36,6 +37,8 @@ The first start writes `config/opennpc.json` in the game folder:
   "speakInChat": "auto",
   "followGap": 4.0,
   "freeTimeMinutes": 4,
+  "house": "auto",
+  "freeBlocks": "creative",
   "ai": { "url": "http://127.0.0.1:41751/v1", "key": "", "model": "" }
 }
 ```
@@ -51,6 +54,10 @@ The first start writes `config/opennpc.json` in the game folder:
 - `speakInChat`: `auto` puts her words in the game chat unless the address has a wait door (see below), `yes` or `no` to choose.
 - `followGap`: how many blocks behind you she keeps (2 to 12).
 - `freeTimeMinutes`: after this long with nothing to do she asks the AI what to do on her own (0: never).
+- `house`: what "build a house" builds when no plan is named. `auto`: the cherry house when her blocks are free, the small
+  wooden house when they aren't. Or a plan's name, or `small`.
+- `freeBlocks`: `creative` makes the blocks of a plan free while you are in creative mode; `yes` always, `no` never (then they
+  come out of her bag).
 
 ## Talking to her
 
@@ -72,17 +79,59 @@ as hers. What she can do:
 - **Items:** `pick_up` (what's lying around), `give_loot {item, n}` (walks over and tosses them to you; no item: everything but
   her tools). She picks up her own drops and what you toss her, never her own tosses.
 
-- **Building:** `build_house`: a small wooden house near you (5 by 5, walls three high, two windows, a flat roof, the door on
-  the side facing you, log corners when she has the logs to spare). She picks a level spot of natural ground with open sky
-  (never on anything built), clears the grass and bumps, fills dips, gets the wood herself (chops, crafts planks and a door),
-  builds the walls layer by layer walking round, the roof from the edges in, and hangs the door last, from outside.
+- **Building:** `build_house {plan}`: a whole building from a plan, block by block, the way a player builds. She picks a
+  level, open spot in front of you with the front facing you, clears what is in the way, and goes part by part (the floor, the
+  walls, the next floor, the roof, the finishing touches), each part layer by layer, the nearest block first. For each block
+  she walks to within reach, takes it in hand, looks at where it goes and puts it there. Where nothing she can stand on is
+  close enough she goes up on a little pillar of dirt and takes it down again after. The mod comes with one plan,
+  `cherry_house`: a pink two-floor house in cherry wood with a stepped roof, a balcony and a porch (904 blocks, about ten
+  minutes). Your own plans go in `config/opennpc/plans` (see below). Each building has a description of how it looks, so you can
+  ask for it any way you like: "build the pink house" or "the girly one" builds the cherry house, "a little wooden hut" the
+  small house. Just "build a house" builds the usual one (the `house` setting).
+  The blocks of a plan are free while you are in creative mode (the `freeBlocks` setting); otherwise they come out of her bag,
+  and when she runs out she stops and says what she still needs. A building goes on while you talk to her: only telling her to
+  stop (`stop_task`) or giving her another job ends it, and asked to build again she carries on where she left off (until the
+  game is closed). The AI is told how far along she is ("working on the roof, 640 of 904 blocks placed, 70% done").
+  `build_house {plan: "small"}` is the small wooden house (5 by 5, walls three high, two windows, a flat roof, the door on
+  the side facing you, log corners when she has the logs to spare), and what she builds when her blocks aren't free. She picks
+  a level spot of natural ground with open sky (never on anything built), clears the grass and bumps, fills dips, gets the wood
+  herself (chops, crafts planks and a door), builds the walls layer by layer walking round, the roof from the edges in, and
+  hangs the door last, from outside.
 - **Farming:** `farm {n}` (a field of n squares, 9 to start, up to 25): makes a wooden hoe if she has none, uses her seeds (or
   breaks grass for some), picks open grass or dirt near water if there's some close, tills and sows. `harvest`: picks the ripe
   crops around, collects them, and sows again (re-tilling a square that went back to dirt).
 
 She tells the AI when a job starts, finishes or fails, and what she carries, so it can say how it went and choose what's next.
 
-Commands (her owner only): `/opennpc` (how she is), `/opennpc come`, `/opennpc follow`, `/opennpc stay`, `/opennpc wave`,
+### Building plans
+
+A plan is one JSON file, `config/opennpc/plans/<name>.json` in the game folder (a file there with the name of a plan the mod
+comes with replaces it):
+
+```json
+{
+  "title": "a small stone tower",
+  "description": "A squat grey stone tower, three floors high, with arrow slits, an oak door and a flat roof with battlements.",
+  "stages": ["the floor", "the walls", "the roof"],
+  "palette": ["minecraft:stone_bricks", "minecraft:oak_stairs[facing=north,half=bottom]"],
+  "blocks": [[0, 0, 0, 0, 0], [1, 0, 0, 0, 0]]
+}
+```
+
+- `title`: what she calls it ("building a small stone tower").
+- `description`: how it looks, in full: colors, what it's made of, floors, roof, doors, windows, flowers, the feel of it. The AI
+  reads it to tell which building you mean from loose words ("the grey tower", "the castle one"), so say everything someone
+  would notice. Up to about 600 characters reach the AI. A plan without one is known by its title only.
+- The front faces +z: that side is turned toward you. Its size comes from its blocks.
+- `stages`: the parts, in the order she builds them. A block that can't go in yet (a lantern with nothing to hang from)
+  waits for the next part.
+- `palette`: the blocks, written the way the game's `/setblock` takes them. How a fence, a pane or a stair joins its
+  neighbours is worked out when it goes in.
+- `blocks`: each block as `[x, y, z, palette, stage]`, counted from the building's lowest corner; `y` 0 is the layer level
+  with the ground. Up to 6000 blocks, each number 0 to 63.
+
+Commands (her owner only): `/opennpc` (how she is), `/opennpc come`, `/opennpc follow`, `/opennpc stay`, `/opennpc stop` (ends a job
+you gave her, like a building from a plan: come, follow and stay don't), `/opennpc wave`,
 `/opennpc summon` (bring her to you), `/opennpc name <name>`, `/opennpc gap <blocks>`, `/opennpc reload` (read the settings again).
 
 ### Voice apps: the wait door
@@ -121,7 +170,9 @@ stand-in AI move her (typed in chat, and through the wait door). For the jobs: s
 through a bushy tree's leaves, leaves a log wall (a build) alone, mines coal she can see, crafts a pickaxe at a table she packs
 up after, fights a monster, picks up and hands over items, and a job the AI asked for makes it ask again when it's done. For building
 and farming: she builds a whole house on grass (crafting her own door), makes a hoe and plants a field, and harvests and
-replants. The real-game test does the same in a new world: following, chat, chopping, crafting, mining and handing over,
+replants. For plans: she builds the whole cherry house with every block right and nearly all of them from within her reach,
+leaves no pillar behind, says how far along she is, keeps building through "follow", "come" and "stay", stops when told to,
+and carries on with the same house when asked again. The real-game test does the same in a new world: following, chat, chopping, crafting, mining and handing over,
 building a house, planting a field and harvesting it. Nothing in the
 tests reaches the network.
 

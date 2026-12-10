@@ -91,6 +91,7 @@ public class OpenNpc implements ModInitializer {
 			.then(Commands.literal("come").executes(c -> act(c, "come")))
 			.then(Commands.literal("follow").executes(c -> act(c, "follow")))
 			.then(Commands.literal("stay").executes(c -> act(c, "stay")))
+			.then(Commands.literal("stop").executes(c -> act(c, "stop_task")))   // (ends the job he gave her: come, follow and stay don't)
 			.then(Commands.literal("wave").executes(c -> act(c, "emote")))
 			.then(Commands.literal("summon").executes(OpenNpc::summon))
 			.then(Commands.literal("reload").executes(OpenNpc::reload))

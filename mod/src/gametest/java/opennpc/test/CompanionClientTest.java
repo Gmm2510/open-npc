@@ -36,6 +36,7 @@ public class CompanionClientTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext ctx) {
 		if (CompanionSceneTest.flag() != null) return;   // (a scripted scene for a recording runs instead: CompanionSceneTest)
+		if (HouseSceneTest.flag() != null) return;       // (or the house scene: HouseSceneTest)
 		StandIn ai = StandIn.start(false, user -> {
 			if (user.contains("typed to you: \"wait here\"")) return new StandIn.Reply("stay", "ok, I'll wait right here");
 			if (user.contains("typed to you: \"come here\"")) return new StandIn.Reply("come", "coming!");
@@ -295,11 +296,14 @@ public class CompanionClientTest implements FabricClientGameTest {
 		}
 	}
 
-	static void writeConfig(String url) {
+	static void writeConfig(String url) { writeConfig(url, ""); }
+
+	/** Her settings for a test: the AI's address and its key (an app's game link key, or empty). */
+	static void writeConfig(String url, String key) {
 		Path f = FabricLoader.getInstance().getConfigDir().resolve("opennpc.json");
 		JsonObject ai = new JsonObject();
 		ai.addProperty("url", url);
-		ai.addProperty("key", "");
+		ai.addProperty("key", key);
 		ai.addProperty("model", "");
 		JsonObject c = new JsonObject();
 		c.addProperty("name", "Ana");

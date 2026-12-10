@@ -24,6 +24,11 @@ public final class NpcConfig {
 	public double followGap = 4;
 	/** Minutes with nothing to do before she asks the AI what to do on her own (0: never). */
 	public int freeTimeMinutes = 4;
+	/** The house she builds when asked for one: a plan's name (cherry_house, or one of yours in config/opennpc/plans), "small" for the
+	 * little wooden house she gets the wood for herself, or "auto": cherry_house when her blocks are free, else the small one. */
+	public String house = "auto";
+	/** When the blocks for a plan cost her nothing: "creative" (while the owner is in creative mode), "yes" or "no" (then they come out of her bag). */
+	public String freeBlocks = "creative";
 	public Ai ai = new Ai();
 
 	public static final class Ai {
@@ -57,6 +62,8 @@ public final class NpcConfig {
 		c.name = cleanName(c.name);
 		c.followGap = Math.max(2, Math.min(12, c.followGap));
 		c.freeTimeMinutes = Math.max(0, c.freeTimeMinutes);
+		if (c.house == null || c.house.isBlank()) c.house = "auto";
+		if (c.freeBlocks == null || c.freeBlocks.isBlank()) c.freeBlocks = "creative";
 		return c;
 	}
 

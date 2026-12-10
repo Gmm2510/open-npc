@@ -107,6 +107,7 @@ public class CompanionEntity extends PathfinderMob implements InventoryCarrier {
 			nav.setCanFloat(true);
 		}
 		this.setPathfindingMalus(PathType.WATER, 4.0F);
+		this.setPathfindingMalus(PathType.TRAPDOOR, -1.0F);   // (never into an open trapdoor's space: a path can't start from in there, so she'd be stuck)
 		this.moveControl = new SmoothMoveControl(this);
 	}
 
@@ -505,6 +506,7 @@ public class CompanionEntity extends PathfinderMob implements InventoryCarrier {
 		if (this.level() instanceof ServerLevel sl) w.cancel(sl);
 		stopWalking();
 		if (reason != null) { w.reason = reason; emit("task_failed", w.endData(), false); }
+		else emit("task_stopped", w.endData(), false);   // (told to stop, or to do something else: only the job's end is reported, no question)
 	}
 
 	private void runJob(ServerLevel level) {
@@ -734,6 +736,8 @@ public class CompanionEntity extends PathfinderMob implements InventoryCarrier {
 
 	@Override
 	public void die(DamageSource source) {
+		// (her job ends first: a build tidies up after itself, and what it lent her hand goes before anything is dropped)
+		if (!this.level().isClientSide()) stopJob("she was knocked out");
 		super.die(source);
 		if (!this.level().isClientSide() && OpenNpc.manager() != null) OpenNpc.manager().died(this, source);
 	}

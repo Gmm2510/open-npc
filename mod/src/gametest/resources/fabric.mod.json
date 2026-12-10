@@ -11,11 +11,14 @@
 		"fabric-gametest": [
 			"opennpc.test.CompanionGameTests",
 			"opennpc.test.JobGameTests",
-			"opennpc.test.BuildFarmGameTests"
+			"opennpc.test.BuildFarmGameTests",
+			"opennpc.test.BuildPlanGameTests",
+			"opennpc.test.PlanTrialGameTests"
 		],
 		"fabric-client-gametest": [
 			"opennpc.test.CompanionClientTest",
-			"opennpc.test.CompanionSceneTest"
+			"opennpc.test.CompanionSceneTest",
+			"opennpc.test.HouseSceneTest"
 		]
 	}
 }

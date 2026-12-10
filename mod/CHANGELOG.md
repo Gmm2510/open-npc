@@ -3,6 +3,24 @@
 Each release of the mod, newest first. A release is built and tested for every Minecraft version in `versions.json`; the jar's
 name says which one it is for (`open-npc-<version>+mc<minecraft>.jar`).
 
+## 0.3.6
+
+- **She builds whole buildings from a plan.** "Build me a house" now builds a pink two-floor cherry house, block by block:
+  904 blocks in about ten minutes, with a stepped roof, a balcony, a porch, flower boxes and lanterns. She picks a level spot
+  in front of you with the front facing you, goes part by part and layer by layer, walks to within reach of each block, and
+  goes up on a little dirt pillar for what she can't reach (and takes it down after). The blocks are free while you are in
+  creative mode. In survival "build a house" builds the small wooden house unless a plan is named (or the `house` setting
+  names one); then the plan's blocks come out of her bag. Your own
+  plans go in `config/opennpc/plans`. New settings: `house` and `freeBlocks`.
+- **Ask for a building any way you like.** Every plan has a description of how it looks, and the AI is told each one, so "build
+  the pink house" or "the girly one" builds the cherry house and "a little wooden hut" the small house. Words that fit no
+  building get a reply with the ones there are. Your own plans take a `description` too.
+- **A building from a plan goes on while you talk to her.** Only telling her to stop (or `/opennpc stop`), or giving her another job, ends
+  it: "follow", "come" and "stay" don't. Told to build again after a stop, she carries on with the same building where she left off.
+- **She knows how far along she is.** The AI is told the part she is on and the count ("working on the roof, 640 of 904 blocks
+  placed, 70% done"), and an app that takes game events gets the same as she goes (`goal_progress`).
+- **"Follow" no longer ends a job you gave her.** Following is what she does anyway when she has nothing to do.
+
 ## 0.3.5
 
 - **She tells a voice app what happens in the game, as it happens.** During a call, an app that takes game events gets a key at

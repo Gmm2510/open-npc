@@ -40,7 +40,7 @@ public final class CompanionBody implements Brain.Body {
 	public static final Map<String, String> ACTIONS;
 	static {
 		Map<String, String> a = new LinkedHashMap<>();
-		a.put("follow", "stay close to the owner (the default)");
+		a.put("follow", "stay close to the owner (the default; a job the owner gave goes on)");
 		a.put("come", "walk over to the owner right now");
 		a.put("stay", "wait right here until told to follow or come");
 		a.put("emote", "a little wave and a hop");
@@ -57,7 +57,7 @@ public final class CompanionBody implements Brain.Body {
 		a.put("make_tools", "craft a tool for yourself {item}, or for the owner {item, who: me}");
 		a.put("craft_item", "craft something {item, n}, for the owner {who: me}");
 		a.put("give_loot", "hand the owner items {item, n}; no item: everything you carry but your tools");
-		a.put("build_house", "build a small wooden house near the owner (gets the wood herself)");
+		a.put("build_house", "build a house in front of the owner, start to finish; {plan} only if the owner names one");
 		a.put("farm", "make a small field and plant it {n: squares, up to 25}");
 		a.put("harvest", "pick the ripe crops around and plant them again");
 		ACTIONS = java.util.Collections.unmodifiableMap(a);
@@ -70,6 +70,10 @@ public final class CompanionBody implements Brain.Body {
 	private final Consumer<String> chat;
 	private final Function<ServerPlayer, @Nullable CompanionEntity> summon;
 	public Runnable onCommand = () -> {};
+	/** The house she builds when no plan is named ("auto", "small", or a plan's name), and when her blocks cost nothing ("creative", "yes", "no"). */
+	public Supplier<String> house = () -> "auto", freeBlocks = () -> "creative";
+	/** The folder with the owner's own plans, or null. */
+	public java.nio.file.@Nullable Path plans;
 	public Consumer<CompanionEntity> afterCommand = c -> {};
 
 	public CompanionBody(Supplier<@Nullable CompanionEntity> companion, Supplier<@Nullable ServerPlayer> owner, Supplier<String> name,
@@ -89,7 +93,13 @@ public final class CompanionBody implements Brain.Body {
 	public String owner() { return ownerName.get(); }
 
 	@Override
-	public Map<String, String> actions() { return ACTIONS; }
+	public Map<String, String> actions() {
+		// (every building she can build, with how it looks, so the owner can ask for one any way: "the pink house", "girl house")
+		Map<String, String> a = new LinkedHashMap<>(ACTIONS);
+		a.put("build_house", "build a house or another building in front of the owner, start to finish. {plan}: only when the owner says which,"
+			+ " the one that fits their words best by how it looks: " + opennpc.jobs.Plan.choices(plans) + ". Just \"a house\": no {plan}");
+		return a;
+	}
 
 	@Override
 	public Map<String, String> situation() {
@@ -120,7 +130,7 @@ public final class CompanionBody implements Brain.Body {
 			hostile.forEach((k, v) -> h.add(v == 1 ? "a " + k : v + " " + k + "s"));
 			s.put("hostile mobs nearby", String.join(", ", h));
 		}
-		s.put("doing now", c.doing());
+		s.put("doing now", c.doing() + (c.job() != null && c.job().byPlayer && c.job().keepsGoing() ? " (a job the owner gave: it goes on while you two talk, and only stop_task or a new job ends it)" : ""));
 		List<String> tools = new ArrayList<>();
 		List<String> carry = new ArrayList<>();
 		Map<net.minecraft.world.item.Item, Integer> bag = c.bag();
@@ -147,11 +157,22 @@ public final class CompanionBody implements Brain.Body {
 			c = summon.apply(o);
 			if (c == null) return Brain.Result.no("no_room_near_you");
 		}
+		// (a job the owner gave is only ended by the owner: what the AI picks by itself, on a game event or in free time, never stops it)
+		if (!byPlayer && c.job() != null && c.job().byPlayer && (action.equals("follow") || action.equals("come") || action.equals("stay") || action.equals("stop_task")))
+			return Brain.Result.no("busy with " + c.doing());
 		Work job = null;
 		switch (action) {
-			case "follow", "stop_task" -> c.setMode(CompanionEntity.Mode.FOLLOW);
-			case "come" -> c.setMode(CompanionEntity.Mode.COME);
-			case "stay" -> c.setMode(CompanionEntity.Mode.STAY);
+			case "follow" -> {
+				// (following is what she does anyway when she has nothing to do: it doesn't end a job the owner gave. "stop_task" does.)
+				if (c.job() != null && c.job().byPlayer) return Brain.Result.no("busy with " + c.doing() + "; stop_task stops it");
+				c.setMode(CompanionEntity.Mode.FOLLOW);
+			}
+			case "stop_task" -> c.setMode(CompanionEntity.Mode.FOLLOW);
+			case "come", "stay" -> {
+				// (a long job he gave, like a whole building, goes on while they talk: only "stop_task" or a new job ends it)
+				if (c.job() != null && c.job().byPlayer && c.job().keepsGoing()) return Brain.Result.no("busy with " + c.doing() + "; stop_task stops it");
+				c.setMode(action.equals("come") ? CompanionEntity.Mode.COME : CompanionEntity.Mode.STAY);
+			}
 			case "emote" -> c.emote();
 			case "attack" -> job = new Fight(c, byPlayer, null, false);
 			case "guard" -> job = new Fight(c, byPlayer, null, true);
@@ -175,7 +196,30 @@ public final class CompanionBody implements Brain.Body {
 				if (c.count(which) == 0) return Brain.Result.no(name.isEmpty() ? "carrying_nothing" : "has no " + name);
 				job = new Give(c, byPlayer, which, args.has("n") ? num(args, 0) : 0, name.isEmpty() ? "what she carries" : name);
 			}
-			case "build_house" -> job = new BuildHouse(c, byPlayer);
+			case "build_house" -> {
+				// the building the owner means, from their words and each plan's description ("the pink house" is the cherry house), else
+				// the setting; "auto": the cherry house when her blocks cost nothing, else the small one she gets the wood for herself
+				String asked = str(args, "plan"), plan = "";
+				if (opennpc.jobs.Plan.specific(asked)) {
+					plan = opennpc.jobs.Plan.pick(asked, plans);
+					if (plan.isEmpty()) return Brain.Result.no("no building like \"" + (asked.length() > 60 ? asked.substring(0, 60) : asked) + "\" (there is: " + opennpc.jobs.Plan.all(plans).stream().map(p -> p.name() + ", " + p.title()).collect(java.util.stream.Collectors.joining("; ")) + ")");
+				}
+				// (no building named, while she is on one he gave her: she keeps on with it, never swaps it for the usual one)
+				if (plan.isEmpty() && c.job() != null && c.job().byPlayer && (c.job() instanceof opennpc.jobs.BuildPlan || c.job() instanceof BuildHouse))
+					return Brain.Result.no("already " + c.doing());
+				if (plan.isEmpty()) plan = opennpc.jobs.Plan.clean(house.get());
+				if (plan.isEmpty() || plan.equals("auto")) plan = opennpc.jobs.BuildPlan.freeFor(c, freeBlocks.get()) ? "cherry_house" : "small";
+				if (plan.equals("small") || plan.equals("small_house") || plan.equals("wooden") || plan.equals("small_wooden_house")) job = new BuildHouse(c, byPlayer);
+				else if (c.job() instanceof opennpc.jobs.BuildPlan now && now.planName().equals(plan) && (now.byPlayer || !byPlayer)) return Brain.Result.no("already " + c.doing());
+				else {
+					try { job = opennpc.jobs.BuildPlan.create(c, byPlayer, plan, plans, freeBlocks.get()); }
+					catch (Exception e) {
+						OpenNpc.LOG.warn("[Open NPC] plan {} can't be read: {}", plan, e.toString());
+						if (opennpc.jobs.Plan.exists(plan, plans)) return Brain.Result.no("the plan " + plan + " can't be read: " + e.getMessage());
+						return Brain.Result.no("no plan named " + plan + " (there is: small, " + String.join(", ", opennpc.jobs.Plan.names(plans)) + ")");
+					}
+				}
+			}
 			case "farm" -> job = new Farm(c, byPlayer, num(args, 9), false);
 			case "harvest" -> job = new Farm(c, byPlayer, 25, true);
 			default -> { return Brain.Result.no("unknown"); }

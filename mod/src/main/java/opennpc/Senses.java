@@ -83,6 +83,10 @@ final class Senses {
 	}
 
 	private void send(String k, JsonObject f) { Brain b = brain.get(); if (b != null) b.events.send(k, f); }
+	private static @Nullable Integer whole(@Nullable String n) {
+		try { return n == null ? null : Integer.valueOf(n); } catch (NumberFormatException e) { return null; }
+	}
+
 	private static JsonObject o(Object... kv) {
 		JsonObject j = new JsonObject();
 		for (int i = 0; i + 1 < kv.length; i += 2) {
@@ -334,9 +338,15 @@ final class Senses {
 			boolean ordered = c != null && c.job() != null && c.job().byPlayer;
 			orderedTask = ordered ? task : null;
 			if (ordered) send("goal_started", o("action", task));
+		} else if ((event.equals("task_progress") || event.equals("task_status")) && task.equals(orderedTask)) {
+			// (how far along a long job is, in her own words and in numbers, so what an app says about it is true)
+			send("goal_progress", o("action", task, "progress", data.get("progress"), "done", whole(data.get("done")), "total", whole(data.get("total")), "part", data.get("part")));
 		} else if ((event.equals("task_done") || event.equals("task_failed")) && task.equals(orderedTask)) {
 			orderedTask = null;
 			send(event.equals("task_done") ? "goal_succeeded" : "goal_failed", o("action", task, "result", data.get("result"), "why", data.get("reason")));
+		} else if (event.equals("task_stopped") && task.equals(orderedTask)) {
+			orderedTask = null;
+			send("goal_stopped", o("action", task));   // (he told her to stop or gave her something else: the job is over, nothing went wrong)
 		}
 	}
 

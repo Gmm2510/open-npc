@@ -446,6 +446,7 @@ public final class Brain {
 			case "task_started" -> "started " + task;
 			case "task_done" -> "finished " + task + (d.containsKey("result") ? ": " + d.get("result") : "");
 			case "task_failed" -> "gave up on " + task + (d.containsKey("reason") ? ": " + d.get("reason") : "");
+			case "task_progress" -> task + ": " + d.getOrDefault("progress", "");
 			case "free_time" -> "free time" + (d.containsKey("time") ? " (" + d.get("time") + ")" : "");
 			case "player_died" -> owner + " died" + (d.containsKey("cause") ? " (" + d.get("cause") + ")" : "");
 			case "player_hurt" -> owner + " got hurt" + (d.containsKey("cause") ? " by " + d.get("cause") : "");

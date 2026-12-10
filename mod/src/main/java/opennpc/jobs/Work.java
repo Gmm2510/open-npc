@@ -48,6 +48,9 @@ public abstract class Work {
 	/** How far along it is, for "doing now". */
 	public String progress() { return ""; }
 
+	/** A long job that goes on while she is talked to: only being told to stop, or a new job, ends it (not "come" or "stay"). */
+	public boolean keepsGoing() { return false; }
+
 	protected Status done(String result) {
 		this.result = result;
 		return Status.DONE;

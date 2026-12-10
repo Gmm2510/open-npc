@@ -78,6 +78,9 @@ public final class CompanionManager {
 			return o != null ? o.getGameProfile().name() : state.ownerName;
 		}, this::say, this::summon);
 		this.body.onCommand = () -> freeTicks = 0;
+		this.body.house = () -> cfg.house;
+		this.body.freeBlocks = () -> cfg.freeBlocks;
+		this.body.plans = configFile.getParent().resolve("opennpc").resolve("plans");
 		this.body.afterCommand = c -> { String m = c.mode() == CompanionEntity.Mode.STAY ? "STAY" : "FOLLOW"; if (!m.equals(state.mode)) { state.mode = m; saveState(); } };
 		this.senses = new Senses(this, server, () -> brain, state, this::saveState);
 		this.brain = newBrain();
@@ -109,6 +112,9 @@ public final class CompanionManager {
 	}
 
 	public void stop() {
+		// (the world is about to be saved: her job ends now, so what it put up to stand on is taken down and saved that way)
+		CompanionEntity c = companion();
+		if (c != null) c.stopJob(null);
 		brain.stop();
 		saveState();
 	}
@@ -250,6 +256,7 @@ public final class CompanionManager {
 	public void bringToOwner(CompanionEntity c, ServerPlayer owner) {
 		ServerLevel to = (ServerLevel) owner.level();
 		Vec3 p = owner.position();
+		c.stopJob("the owner went to another world");   // (the copy that arrives there has no job: this one ends cleanly first)
 		Entity moved = c.teleport(new TeleportTransition(to, p, Vec3.ZERO, owner.getYRot(), 0, TeleportTransition.DO_NOTHING));
 		if (moved instanceof CompanionEntity nc) {
 			cached = nc;
@@ -295,7 +302,7 @@ public final class CompanionManager {
 				summon(o);
 			}
 		}
-		if (c != null && c.mode() == CompanionEntity.Mode.FOLLOW && cfg.freeTimeMinutes > 0 && !brain.busy()) {
+		if (c != null && c.job() == null && c.mode() == CompanionEntity.Mode.FOLLOW && cfg.freeTimeMinutes > 0 && !brain.busy()) {
 			if (++freeTicks >= cfg.freeTimeMinutes * 1200) {
 				freeTicks = 0;
 				Map<String, String> d = new LinkedHashMap<>();

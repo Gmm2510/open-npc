@@ -110,7 +110,7 @@ public class HouseSceneTest implements FabricClientGameTest {
 		void grab(ClientGameTestContext ctx) {
 			if (failed != null) throw new RuntimeException("the video failed after " + frames + " pictures", failed);   // (at once, not after the whole build)
 			CompletableFuture<Void> done = new CompletableFuture<>();
-			ctx.runOnClient(mc -> Screenshot.takeScreenshot(mc.getMainRenderTarget(), image -> write(image, done)));
+			ctx.runOnClient(mc -> takePicture(mc, image -> write(image, done)));
 			last = done;
 		}
 
@@ -145,6 +145,43 @@ public class HouseSceneTest implements FabricClientGameTest {
 			if (failed != null) throw new RuntimeException("the video failed after " + frames + " pictures", failed);
 			if (ff.exitValue() != 0) throw new RuntimeException("ffmpeg ended with " + ff.exitValue() + " after " + frames + " pictures");
 		}
+	}
+
+	/**
+	 * Takes the game's picture as it is now (Screenshot.takeScreenshot of its main picture) and hands it on. Looked up by name,
+	 * so the test builds for every Minecraft version in versions.json: where the main picture comes from moved between versions.
+	 */
+	static void takePicture(Object mc, java.util.function.Consumer<NativeImage> then) {
+		try {
+			for (java.lang.reflect.Method shot : Screenshot.class.getMethods()) {
+				if (!shot.getName().equals("takeScreenshot") || !java.lang.reflect.Modifier.isStatic(shot.getModifiers()) || shot.getParameterCount() != 2
+					|| !shot.getParameterTypes()[1].isAssignableFrom(java.util.function.Consumer.class)) continue;
+				Class<?> want = shot.getParameterTypes()[0];
+				java.lang.reflect.Method main = null;
+				for (java.lang.reflect.Method m : mc.getClass().getMethods())
+					if (m.getParameterCount() == 0 && want.isAssignableFrom(m.getReturnType()) && (main == null || m.getName().equals("getMainRenderTarget"))) main = m;
+				if (main == null) continue;
+				shot.invoke(null, main.invoke(mc), then);
+				return;
+			}
+		} catch (ReflectiveOperationException e) {
+			throw new RuntimeException("the game's picture can't be taken", e);
+		}
+		throw new IllegalStateException("no way to take the game's picture in this Minecraft version");
+	}
+
+	/** The size of the game's picture, from one picture (on a scaled screen the window's own numbers can differ). */
+	static int[] pictureSize(ClientGameTestContext ctx) {
+		CompletableFuture<int[]> size = new CompletableFuture<>();
+		ctx.runOnClient(mc -> takePicture(mc, image -> { try (image) { size.complete(new int[] {image.getWidth(), image.getHeight()}); } }));
+		ctx.waitFor(mc -> size.isDone(), 200);
+		return size.join();
+	}
+
+	/** Hides the game's own overlay for the pictures; looked up by name, so a version without the switch keeps its overlay. */
+	static void hideGui(Object options) {
+		try { options.getClass().getField("hideGui").setBoolean(options, true); }
+		catch (ReflectiveOperationException e) { OpenNpc.LOG.info("[house] no hideGui switch in this version: the game's overlay stays in the pictures"); }
 	}
 
 	private static String str(JsonObject o, String k, String dflt) { return o.has(k) ? o.get(k).getAsString() : dflt; }
@@ -253,7 +290,7 @@ public class HouseSceneTest implements FabricClientGameTest {
 		ctx.getInput().resizeWindow(wide, high);
 		int far = Math.max(2, Math.min(16, num(opt, "far", 8)));
 		ctx.runOnClient(mc -> {
-			mc.options.hideGui = true;
+			hideGui(mc.options);
 			mc.options.bobView().set(false);
 			mc.options.fovEffectScale().set(0.0);
 			mc.options.renderDistance().set(far);
@@ -363,7 +400,7 @@ public class HouseSceneTest implements FabricClientGameTest {
 			int ticks = 10, frame = 0;
 			Recorder rec = null;
 			if (opt.has("video")) {
-				int[] wh = ctx.computeOnClient(mc -> new int[] {mc.getMainRenderTarget().width, mc.getMainRenderTarget().height});
+				int[] wh = pictureSize(ctx);
 				try { rec = new Recorder(str(opt, "video", "ffmpeg"), out.resolve("video.mp4"), wh[0], wh[1], 20); } catch (IOException e) { throw new RuntimeException(e); }
 				every = 1;
 			}

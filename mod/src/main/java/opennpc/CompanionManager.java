@@ -42,6 +42,9 @@ public final class CompanionManager {
 		java.util.Set<String> places = new java.util.HashSet<>();
 		java.util.Set<String> seenFoes() { if (seenFoes == null) seenFoes = new java.util.HashSet<>(); return seenFoes; }
 		java.util.Set<String> places() { if (places == null) places = new java.util.HashSet<>(); return places; }
+		/** Her unfinished buildings (where, how far along), so she carries on with them after the game is closed and opened again. */
+		java.util.List<opennpc.jobs.BuildPlan.Spot> builds = new java.util.ArrayList<>();
+		java.util.List<opennpc.jobs.BuildPlan.Spot> builds() { if (builds == null) builds = new java.util.ArrayList<>(); return builds; }
 	}
 
 	private final MinecraftServer server;
@@ -59,6 +62,12 @@ public final class CompanionManager {
 	private long lastHurtLine = 0;
 	/** What she notices, as game events for an app that takes them. */
 	private final Senses senses;
+	/** Keeps her unfinished buildings in this world's file whenever they change (see BuildPlan.Spot). */
+	private final java.util.function.BiConsumer<UUID, java.util.List<opennpc.jobs.BuildPlan.Spot>> keepBuilds = (who, list) -> {
+		if (!who.toString().equals(state.companion)) return;   // (tests make companions of their own)
+		state.builds = new java.util.ArrayList<>(list);
+		saveState();
+	};
 
 	public CompanionManager(MinecraftServer server, Path configFile) {
 		this.server = server;
@@ -84,6 +93,7 @@ public final class CompanionManager {
 		this.body.afterCommand = c -> { String m = c.mode() == CompanionEntity.Mode.STAY ? "STAY" : "FOLLOW"; if (!m.equals(state.mode)) { state.mode = m; saveState(); } };
 		this.senses = new Senses(this, server, () -> brain, state, this::saveState);
 		this.brain = newBrain();
+		opennpc.jobs.BuildPlan.onChange = keepBuilds;
 	}
 
 	private Brain newBrain() {
@@ -114,9 +124,11 @@ public final class CompanionManager {
 	public void stop() {
 		// (the world is about to be saved: her job ends now, so what it put up to stand on is taken down and saved that way)
 		CompanionEntity c = companion();
-		if (c != null) c.stopJob(null);
+		if (c != null) c.stopJob(null);   // (a building she is on goes into the file as unfinished, with how far along it is)
 		brain.stop();
 		saveState();
+		if (opennpc.jobs.BuildPlan.onChange == keepBuilds) opennpc.jobs.BuildPlan.onChange = null;
+		opennpc.jobs.BuildPlan.forgetAll();   // (the next world, or this one opened again, has them from its own file)
 	}
 
 	public NpcConfig config() { return cfg; }
@@ -212,6 +224,7 @@ public final class CompanionManager {
 		}
 		cached = c;
 		apply(c);
+		opennpc.jobs.BuildPlan.restore(c.getUUID(), state.builds());   // (back in the world: her unfinished buildings with her)
 	}
 
 	private void apply(CompanionEntity c) {
@@ -249,6 +262,7 @@ public final class CompanionManager {
 		saveState();
 		level.addFreshEntity(c);
 		cached = c;
+		opennpc.jobs.BuildPlan.restore(c.getUUID(), state.builds());   // (a new body after dying: she still knows what she left unfinished)
 		return c;
 	}
 
@@ -262,6 +276,7 @@ public final class CompanionManager {
 			cached = nc;
 			state.companion = nc.getUUID().toString();
 			saveState();
+			opennpc.jobs.BuildPlan.restore(nc.getUUID(), state.builds());   // (through a portal she is a new body: her buildings go with her)
 			nc.teleportNear(to, owner, 3);
 		}
 	}

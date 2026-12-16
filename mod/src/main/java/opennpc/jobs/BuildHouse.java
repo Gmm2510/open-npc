@@ -22,10 +22,10 @@ import opennpc.entity.CompanionEntity;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Builds a small wooden house near the owner: 5 by 5 outside (3 by 3 inside), walls three high with log corners when she
- * has logs, two window openings, a flat plank roof, and a door on the side facing the owner.
+ * Builds a small wooden house where the owner is looking (see {@link Ahead}): 5 by 5 outside (3 by 3 inside), walls three
+ * high with log corners when she has logs, two window openings, a flat plank roof, and a door on the side facing the owner.
  *
- * She picks a level, open spot (natural ground only, nothing of anyone's on it, no trees or water in the way), clears the
+ * The spot has to be level and open (natural ground only, nothing of anyone's on it, no trees or water in the way). She clears the
  * grass and little bumps, fills dips, gets the wood she needs (chopping trees, crafting planks and a door), then builds
  * the walls layer by layer walking round, the roof from the edges in, and hangs the door last.
  */
@@ -39,6 +39,7 @@ public final class BuildHouse extends Work {
 	private Phase phase = Phase.SITE;
 	private @Nullable BlockPos origin;      // the floor-level corner (lowest x, z)
 	private Direction doorSide = Direction.NORTH;
+	private String siteWhy = "";   // (why it can't go where the owner is looking)
 	private final List<Op> clear = new ArrayList<>();
 	private final List<Op> build = new ArrayList<>();
 	private @Nullable Work sub;
@@ -85,7 +86,7 @@ public final class BuildHouse extends Work {
 		}
 		switch (phase) {
 			case SITE -> {
-				if (!findSite(level)) return fail("no level, open spot near you for a house (it needs about 7 by 7 of flat ground)");
+				if (!findSite(level)) return fail("the house can't go where you are looking: " + siteWhy + "; it needs level, open ground about 7 by 7 blocks right where you are looking; look toward an open spot and ask again");
 				plan(level);
 				phase = Phase.WOOD;
 			}
@@ -209,50 +210,54 @@ public final class BuildHouse extends Work {
 
 	// ---------------------------------------------------------------- where
 
-	/** A level spot of natural ground near the owner (or her), with nothing built, no trees and no water on it. */
+	/** A level spot of natural ground where the owner is looking, with nothing built, no trees and no water on it: the nearest, unless one a little farther on is flatter. */
 	private boolean findSite(ServerLevel level) {
 		ServerPlayer o = c.owner();
-		BlockPos around = o != null && o.level() == level ? o.blockPosition() : c.blockPosition();
+		Ahead ahead = Ahead.of(c, level);
 		BlockPos best = null;
 		int bestY = 0;
 		double bestScore = Double.MAX_VALUE;
-		int[] why = new int[5];   // (uneven, not natural ground or water, something in the way, the owner there)
-		for (int r = 6; r <= 14; r += 2) {
-			for (int a = 0; a < 360; a += 20) {
-				int cx = around.getX() + (int) Math.round(Math.cos(Math.toRadians(a)) * r);
-				int cz = around.getZ() + (int) Math.round(Math.sin(Math.toRadians(a)) * r);
-				int gy = ground(level, cx, cz);
-				int bumps = 0;
-				boolean ok = true;
-				for (int dx = -3; dx <= 3 && ok; dx++) for (int dz = -3; dz <= 3 && ok; dz++) {
-					int x = cx + dx, z = cz + dz;
-					int y = ground(level, x, z);
-					if (Math.abs(y - gy) > 1) { ok = false; why[0]++; break; }
-					bumps += Math.abs(y - gy);
-					BlockPos top = new BlockPos(x, y, z);
-					if (!naturalGround(level.getBlockState(top)) || !level.getFluidState(top.above()).isEmpty()) { ok = false; why[1]++; break; }
-					for (int h = 1; h <= HEIGHT + 2; h++) {
-						BlockState s = level.getBlockState(new BlockPos(x, gy + h, z));
-						// (open sky over the whole spot: overhanging leaves would block where she has to stand to build)
-						if (!s.isAir() && !plant(s)) { ok = false; why[2]++; break; }
-						if (!level.getFluidState(new BlockPos(x, gy + h, z)).isEmpty()) { ok = false; break; }
-					}
-					if (o != null && Math.abs(x - o.getBlockX()) <= 1 && Math.abs(z - o.getBlockZ()) <= 1) ok = false;
+		siteWhy = "";
+		for (int gap = Ahead.NEAREST; gap <= Ahead.FARTHEST; gap++) {
+			BlockPos middle = BlockPos.containing(ahead.at(gap, SIZE / 2.0));
+			int cx = middle.getX(), cz = middle.getZ();
+			int gy = ground(level, cx, cz);
+			int bumps = 0;
+			String no = "";
+			for (int dx = -3; dx <= 3 && no.isEmpty(); dx++) for (int dz = -3; dz <= 3 && no.isEmpty(); dz++) {
+				int x = cx + dx, z = cz + dz;
+				int y = ground(level, x, z);
+				if (Math.abs(y - gy) > 1) { no = "the ground there isn't level"; break; }
+				bumps += Math.abs(y - gy);
+				BlockPos top = new BlockPos(x, y, z);
+				if (!level.getFluidState(top.above()).isEmpty() || !level.getFluidState(top).isEmpty()) { no = "there is water in the way"; break; }
+				if (!naturalGround(level.getBlockState(top))) { no = inTheWay(level, top); break; }
+				for (int h = 1; h <= HEIGHT + 2; h++) {
+					BlockPos p = new BlockPos(x, gy + h, z);
+					BlockState s = level.getBlockState(p);
+					// (open sky over the whole spot: overhanging leaves would block where she has to stand to build)
+					if (!level.getFluidState(p).isEmpty()) { no = "there is water in the way"; break; }
+					if (h > y - gy && !s.isAir() && !plant(s)) { no = inTheWay(level, p); break; }
 				}
-				if (!ok) continue;
-				double score = bumps * 3 + Math.abs(r - 8);
-				if (score < bestScore) { bestScore = score; best = new BlockPos(cx, 0, cz); bestY = gy; }
+				if (no.isEmpty() && o != null && Math.abs(x - o.getBlockX()) <= 1 && Math.abs(z - o.getBlockZ()) <= 1) no = "you are standing there";
 			}
+			if (!no.isEmpty()) { if (siteWhy.isEmpty()) siteWhy = no; continue; }
+			double score = bumps * 3 + (gap - Ahead.NEAREST) * 2;
+			if (score < bestScore) { bestScore = score; best = new BlockPos(cx, 0, cz); bestY = gy; }
 		}
 		if (best == null) {
-			opennpc.OpenNpc.LOG.info("[Open NPC] no house spot around {}: uneven {}, not ground {}, in the way {}", around, why[0], why[1], why[2]);
+			opennpc.OpenNpc.LOG.info("[Open NPC] no house spot {} of {}: {}", ahead.dir().getSerializedName(), BlockPos.containing(ahead.from()), siteWhy);
 			return false;
 		}
 		origin = new BlockPos(best.getX() - 2, bestY + 1, best.getZ() - 2);
-		// the door faces the owner (or her, when he's not around)
-		double dx = around.getX() + 0.5 - (origin.getX() + 2.5), dz = around.getZ() + 0.5 - (origin.getZ() + 2.5);
-		doorSide = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? Direction.EAST : Direction.WEST) : (dz > 0 ? Direction.SOUTH : Direction.NORTH);
+		doorSide = ahead.front();   // (the door faces the owner, or her when he isn't around)
 		return true;
+	}
+
+	private static String inTheWay(ServerLevel level, BlockPos p) {
+		BlockState s = level.getBlockState(p);
+		if (s.is(BlockTags.LOGS) || s.is(BlockTags.LEAVES)) return "there is a tree in the way";
+		return "there is something in the way (" + s.getBlock().getName().getString() + ")";
 	}
 
 	/** The y of the top ground block (not plants, not leaves). */

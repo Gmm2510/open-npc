@@ -79,19 +79,29 @@ as hers. What she can do:
 - **Items:** `pick_up` (what's lying around), `give_loot {item, n}` (walks over and tosses them to you; no item: everything but
   her tools). She picks up her own drops and what you toss her, never her own tosses.
 
-- **Building:** `build_house {plan}`: a whole building from a plan, block by block, the way a player builds. She picks a
-  level, open spot in front of you with the front facing you, clears what is in the way, and goes part by part (the floor, the
+- **Building:** `build_house {plan}`: a whole building from a plan, block by block, the way a player builds. You pick the
+  place by looking at it: the building always goes where you are looking when you ask, 4 to 12 blocks ahead of you, with the
+  front facing you. Ground that isn't level is fine (she digs the bumps away and fills the dips under the floor, and says how
+  much that is). When it can't go there (water, or something built in the way) she says what is in the way and builds nothing,
+  so you can look at another spot and ask again. She clears
+  what is in the way, and goes part by part (the floor, the
   walls, the next floor, the roof, the finishing touches), each part layer by layer, the nearest block first. For each block
   she walks to within reach, takes it in hand, looks at where it goes and puts it there. Where nothing she can stand on is
   close enough she goes up on a little pillar of dirt and takes it down again after. The mod comes with one plan,
   `cherry_house`: a pink two-floor house in cherry wood with a stepped roof, a balcony and a porch (904 blocks, about ten
-  minutes). Your own plans go in `config/opennpc/plans` (see below). Each building has a description of how it looks, so you can
-  ask for it any way you like: "build the pink house" or "the girly one" builds the cherry house, "a little wooden hut" the
-  small house. Just "build a house" builds the usual one (the `house` setting).
+  minutes). Your own plans go in `config/opennpc/plans` (see below). Each building has words of its own that get it for sure
+  ("build a pink house", "build a little hut") and a description of how it looks, so you can also ask for it
+  any way you like: "the pink house" or "the girly one" builds the cherry house, "a little wooden hut" the small house. Just
+  "build a house" builds the usual one (the `house` setting).
   The blocks of a plan are free while you are in creative mode (the `freeBlocks` setting); otherwise they come out of her bag,
   and when she runs out she stops and says what she still needs. A building goes on while you talk to her: only telling her to
-  stop (`stop_task`) or giving her another job ends it, and asked to build again she carries on where she left off (until the
-  game is closed). The AI is told how far along she is ("working on the roof, 640 of 904 blocks placed, 70% done").
+  stop (`stop_task`) or giving her another job ends it. She remembers what she left unfinished (up to 8 buildings, kept in the
+  world's own `opennpc.json`, so also after she dies, goes through a portal, or the game is closed and opened again): asked to
+  "carry on", or for that building again, within 64 blocks of it, she goes on with it on the same spot, where she left off.
+  Further away she says where it is instead of starting a new one. A building can be far bigger than the land the game keeps
+  loaded around you: she loads the land she needs while she looks for a spot and while she builds, and the land around her
+  keeps running, so she goes on with it even when you walk off. The AI is told how far along she is ("working on the roof,
+  640 of 904 blocks placed, 70% done") and which buildings she left unfinished, how far along, and which way they are.
   `build_house {plan: "small"}` is the small wooden house (5 by 5, walls three high, two windows, a flat roof, the door on
   the side facing you, log corners when she has the logs to spare), and what she builds when her blocks aren't free. She picks
   a level spot of natural ground with open sky (never on anything built), clears the grass and bumps, fills dips, gets the wood
@@ -111,6 +121,7 @@ comes with replaces it):
 ```json
 {
   "title": "a small stone tower",
+  "say": "the grey stone tower",
   "description": "A squat grey stone tower, three floors high, with arrow slits, an oak door and a flat roof with battlements.",
   "stages": ["the floor", "the walls", "the roof"],
   "palette": ["minecraft:stone_bricks", "minecraft:oak_stairs[facing=north,half=bottom]"],
@@ -119,6 +130,9 @@ comes with replaces it):
 ```
 
 - `title`: what she calls it ("building a small stone tower").
+- `say`: the words you say to get this one for sure ("build the grey stone tower"). Say them all, in any sentence, and she
+  builds this one, even when another building shares a word; give no two buildings the same words. A plan without them goes
+  by its title.
 - `description`: how it looks, in full: colors, what it's made of, floors, roof, doors, windows, flowers, the feel of it. The AI
   reads it to tell which building you mean from loose words ("the grey tower", "the castle one"), so say everything someone
   would notice. Up to about 600 characters reach the AI. A plan without one is known by its title only.
@@ -128,7 +142,7 @@ comes with replaces it):
 - `palette`: the blocks, written the way the game's `/setblock` takes them. How a fence, a pane or a stair joins its
   neighbours is worked out when it goes in.
 - `blocks`: each block as `[x, y, z, palette, stage]`, counted from the building's lowest corner; `y` 0 is the layer level
-  with the ground. Up to 6000 blocks, each number 0 to 63.
+  with the ground. Up to a million blocks, each number 0 to 319, so a building can be copied at its real size.
 
 Commands (her owner only): `/opennpc` (how she is), `/opennpc come`, `/opennpc follow`, `/opennpc stay`, `/opennpc stop` (ends a job
 you gave her, like a building from a plan: come, follow and stay don't), `/opennpc wave`,

@@ -3,6 +3,24 @@
 Each release of the mod, newest first. A release is built and tested for every Minecraft version in `versions.json`; the jar's
 name says which one it is for (`open-npc-<version>+mc<minecraft>.jar`).
 
+## 0.3.7
+
+- **You pick where a building goes.** It always goes right where you are looking, 4 to 12 blocks ahead of you, with the front
+  facing you. Keep looking at the spot until she starts. She no longer moves a building off to your side or behind you. If it
+  can't go there, she builds nothing and is told what is in the way (water, cobblestone, a spot that is too uneven), so she
+  can tell you to look somewhere else. The small wooden house follows the same rule. Buildings turn in quarter turns, so if
+  you look at a slant the front faces you as nearly as it can.
+- **She builds on ground that isn't level.** She digs the bumps away and fills the dips under the floor before she starts.
+- **She remembers what she left unfinished.** Stop a building, do something else, and tell her to "carry on": she goes back to
+  the same spot and picks up where she left off. This also works after she dies, goes through a portal, or you close the game
+  and open it again. You need to be within 64 blocks of it; farther away, she says where it is. She keeps up to 8 unfinished
+  buildings. Asking for the same building again near an unfinished one finishes that one first.
+- **She keeps building when you walk off.** The land around her keeps running while she works on a building from a plan.
+- **Words that always get the right building.** A plan takes a `say` line ("the grey stone tower"): say those words, in any
+  sentence, and she builds that one.
+- **Bigger plans.** Your own plans can be up to 320 blocks a side and a million blocks. Very big ones are new and have been
+  tested less.
+
 ## 0.3.6
 
 - **She builds whole buildings from a plan.** "Build me a house" now builds a pink two-floor cherry house, block by block:

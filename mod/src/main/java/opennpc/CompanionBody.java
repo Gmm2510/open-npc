@@ -28,6 +28,7 @@ import opennpc.jobs.Give;
 import opennpc.jobs.ItemNames;
 import opennpc.jobs.Mine;
 import opennpc.jobs.PickUp;
+import opennpc.jobs.Plan;
 import opennpc.jobs.Work;
 import org.jspecify.annotations.Nullable;
 
@@ -57,7 +58,7 @@ public final class CompanionBody implements Brain.Body {
 		a.put("make_tools", "craft a tool for yourself {item}, or for the owner {item, who: me}");
 		a.put("craft_item", "craft something {item, n}, for the owner {who: me}");
 		a.put("give_loot", "hand the owner items {item, n}; no item: everything you carry but your tools");
-		a.put("build_house", "build a house in front of the owner, start to finish; {plan} only if the owner names one");
+		a.put("build_house", "build a house where the owner is looking, its front facing them, start to finish; {plan} only if the owner names one");
 		a.put("farm", "make a small field and plant it {n: squares, up to 25}");
 		a.put("harvest", "pick the ripe crops around and plant them again");
 		ACTIONS = java.util.Collections.unmodifiableMap(a);
@@ -96,8 +97,9 @@ public final class CompanionBody implements Brain.Body {
 	public Map<String, String> actions() {
 		// (every building she can build, with how it looks, so the owner can ask for one any way: "the pink house", "girl house")
 		Map<String, String> a = new LinkedHashMap<>(ACTIONS);
-		a.put("build_house", "build a house or another building in front of the owner, start to finish. {plan}: only when the owner says which,"
-			+ " the one that fits their words best by how it looks: " + opennpc.jobs.Plan.choices(plans) + ". Just \"a house\": no {plan}");
+		a.put("build_house", "build a house or another building, start to finish, right where the owner is looking, its front facing them (they pick the place by looking at it). {plan}: only when the owner says which: the one"
+			+ " whose words in quotes they said, else the one that fits their words best by how it looks: " + opennpc.jobs.Plan.choices(plans) + ". Just \"a house\": no {plan}."
+			+ " To carry on with one she left unfinished (after a stop or another job): {plan: \"carry on\"}, or its words: she picks up where she left off");
 		return a;
 	}
 
@@ -130,6 +132,8 @@ public final class CompanionBody implements Brain.Body {
 			hostile.forEach((k, v) -> h.add(v == 1 ? "a " + k : v + " " + k + "s"));
 			s.put("hostile mobs nearby", String.join(", ", h));
 		}
+		String left = unfinished(c, o);
+		if (!left.isEmpty()) s.put("unfinished buildings", left);
 		s.put("doing now", c.doing() + (c.job() != null && c.job().byPlayer && c.job().keepsGoing() ? " (a job the owner gave: it goes on while you two talk, and only stop_task or a new job ends it)" : ""));
 		List<String> tools = new ArrayList<>();
 		List<String> carry = new ArrayList<>();
@@ -145,6 +149,38 @@ public final class CompanionBody implements Brain.Body {
 		if (level.dimension() == Level.NETHER) s.put("where you are", "the Nether");
 		else if (level.dimension() == Level.END) s.put("where you are", "the End");
 		return s;
+	}
+
+	/** Asking to carry on with what she left unfinished: "carry on", "keep building", "finish it", "where you left off". */
+	static final java.util.regex.Pattern GO_ON = java.util.regex.Pattern.compile(
+		"\\b(carry on|carry it on|continue|resume|unfinished|keep (going|building|on)|go on|finish|left off|pick (it )?(back )?up|the rest of)\\b",
+		java.util.regex.Pattern.CASE_INSENSITIVE);
+
+	/** Her unfinished buildings, for the AI: "\"the grey stone tower\" (a small stone tower): 120 of 640 blocks placed, 40 blocks north, close enough to carry on". */
+	private String unfinished(CompanionEntity c, @Nullable ServerPlayer o) {
+		String world = opennpc.jobs.BuildPlan.world(c.level());
+		net.minecraft.world.phys.Vec3 from = o != null && o.level() == c.level() ? o.position() : c.position();
+		List<String> l = new ArrayList<>();
+		for (opennpc.jobs.BuildPlan.Spot sp : opennpc.jobs.BuildPlan.unfinished(c.getUUID())) {
+			if (c.job() instanceof opennpc.jobs.BuildPlan b && b.planName().equals(sp.plan) && b.origin() != null
+				&& b.origin().getX() == sp.x && b.origin().getY() == sp.y && b.origin().getZ() == sp.z) continue;   // (the one she is on now)
+			Plan.About a = Plan.about(sp.plan, plans);
+			l.add("\"" + (a != null ? a.say() : sp.title) + "\" (" + sp.title + "): " + sp.placed + " of " + sp.total + " blocks placed, " + where(sp, from, world));
+			if (l.size() == 3) break;
+		}
+		return String.join("; ", l);
+	}
+
+	/** Where an unfinished building is from someone: "40 blocks north-east, close enough to carry on", "in another world". */
+	static String where(opennpc.jobs.BuildPlan.Spot sp, net.minecraft.world.phys.Vec3 from, String world) {
+		if (!sp.world.equals(world)) return "in another world";
+		double d = sp.distance(from);
+		if (d < 1) return "right here";
+		net.minecraft.world.phys.Vec3 m = sp.middle();
+		String[] ways = {"south", "south-west", "west", "north-west", "north", "north-east", "east", "south-east"};
+		double deg = Math.toDegrees(Math.atan2(-(m.x - from.x), m.z - from.z));   // (0 is south, +z; 90 west)
+		String way = ways[(int) Math.round((((deg % 360) + 360) % 360) / 45.0) % 8];
+		return Math.round(d) + " blocks " + way + (d < opennpc.jobs.BuildPlan.REACH ? ", close enough to carry on" : ", too far to carry on from here");
 	}
 
 	@Override
@@ -199,14 +235,32 @@ public final class CompanionBody implements Brain.Body {
 			case "build_house" -> {
 				// the building the owner means, from their words and each plan's description ("the pink house" is the cherry house), else
 				// the setting; "auto": the cherry house when her blocks cost nothing, else the small one she gets the wood for herself
+				// ("carry on", "finish the palace": the one she left unfinished, picked up where she left off)
 				String asked = str(args, "plan"), plan = "";
-				if (opennpc.jobs.Plan.specific(asked)) {
-					plan = opennpc.jobs.Plan.pick(asked, plans);
-					if (plan.isEmpty()) return Brain.Result.no("no building like \"" + (asked.length() > 60 ? asked.substring(0, 60) : asked) + "\" (there is: " + opennpc.jobs.Plan.all(plans).stream().map(p -> p.name() + ", " + p.title()).collect(java.util.stream.Collectors.joining("; ")) + ")");
+				boolean goOn = GO_ON.matcher(asked).find();
+				String named = goOn ? GO_ON.matcher(asked).replaceAll(" ") : asked;
+				ServerPlayer him = owner.get();
+				net.minecraft.world.phys.Vec3 from = him != null && him.level() == c.level() ? him.position() : c.position();
+				String world = opennpc.jobs.BuildPlan.world(c.level());
+				if (opennpc.jobs.Plan.specific(named)) {
+					plan = opennpc.jobs.Plan.pick(named, plans);
+					if (plan.isEmpty()) return Brain.Result.no("no building like \"" + (asked.length() > 60 ? asked.substring(0, 60) : asked) + "\" (there is: " + opennpc.jobs.Plan.all(plans).stream().map(p -> "\"" + p.say() + "\" (" + p.name() + ")").collect(java.util.stream.Collectors.joining(", ")) + ")");
 				}
 				// (no building named, while she is on one he gave her: she keeps on with it, never swaps it for the usual one)
 				if (plan.isEmpty() && c.job() != null && c.job().byPlayer && (c.job() instanceof opennpc.jobs.BuildPlan || c.job() instanceof BuildHouse))
 					return Brain.Result.no("already " + c.doing());
+				// (to carry on, she must be near what she left: never a new one somewhere else in its place)
+				if (goOn && opennpc.jobs.BuildPlan.near(c.getUUID(), world, from, plan.isEmpty() ? null : plan) == null) {
+					List<opennpc.jobs.BuildPlan.Spot> left = opennpc.jobs.BuildPlan.unfinished(c.getUUID());
+					if (!plan.isEmpty()) { String p = plan; left.removeIf(sp -> !sp.plan.equals(p)); }
+					if (left.isEmpty()) return Brain.Result.no("no unfinished " + (plan.isEmpty() ? "building" : plan) + " to carry on with");
+					return Brain.Result.no("too far from it to carry on: " + where(left.get(0), from, world) + " (go there together, then ask again)");
+				}
+				// (no building named: an unfinished one near the owner is the one meant, picked up where she left off)
+				if (plan.isEmpty()) {
+					opennpc.jobs.BuildPlan.Spot near = opennpc.jobs.BuildPlan.near(c.getUUID(), world, from, null);
+					if (near != null) plan = near.plan;
+				}
 				if (plan.isEmpty()) plan = opennpc.jobs.Plan.clean(house.get());
 				if (plan.isEmpty() || plan.equals("auto")) plan = opennpc.jobs.BuildPlan.freeFor(c, freeBlocks.get()) ? "cherry_house" : "small";
 				if (plan.equals("small") || plan.equals("small_house") || plan.equals("wooden") || plan.equals("small_wooden_house")) job = new BuildHouse(c, byPlayer);

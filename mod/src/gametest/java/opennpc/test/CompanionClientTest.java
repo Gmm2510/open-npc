@@ -37,6 +37,7 @@ public class CompanionClientTest implements FabricClientGameTest {
 	public void runTest(ClientGameTestContext ctx) {
 		if (CompanionSceneTest.flag() != null) return;   // (a scripted scene for a recording runs instead: CompanionSceneTest)
 		if (HouseSceneTest.flag() != null) return;       // (or the house scene: HouseSceneTest)
+		if (CarryOnSceneTest.flag() != null) return;     // (or the game closed and opened again mid-build: CarryOnSceneTest)
 		StandIn ai = StandIn.start(false, user -> {
 			if (user.contains("typed to you: \"wait here\"")) return new StandIn.Reply("stay", "ok, I'll wait right here");
 			if (user.contains("typed to you: \"come here\"")) return new StandIn.Reply("come", "coming!");

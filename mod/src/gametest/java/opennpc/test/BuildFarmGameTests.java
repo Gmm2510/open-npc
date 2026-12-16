@@ -65,6 +65,40 @@ public class BuildFarmGameTests {
 		});
 	}
 
+	/** The small house goes where the owner looks too, its door on his line of sight and toward him, on ground with little bumps in it. */
+	@GameTest(environment = "opennpc-test:build_house_ahead", maxTicks = 6000)
+	public void the_small_house_goes_where_he_looks(GameTestHelper h) {
+		List<String> ev = new ArrayList<>();
+		var s = JobGameTests.scene(h, ev);
+		grass(h, -16, -16, 44, false);
+		for (int x = -14; x <= 26; x += 4) for (int z = -14; z <= 26; z += 4) if (Math.abs(x - 5) > 2 || Math.abs(z - 5) > 2) h.setBlock(x, 0, z, Blocks.DIRT);
+		s.ownerAt(5.5, 5.5);
+		float yaw = 205;
+		s.ownerFacing(yaw);
+		s.ana().addToBag(new ItemStack(Items.OAK_PLANKS, 64));
+		s.ana().addToBag(new ItemStack(Items.OAK_PLANKS, 20));
+		s.ana().addToBag(new ItemStack(Items.OAK_LOG, 12));
+		h.runAfterDelay(2, () -> s.ana().startJob(new BuildHouse(s.ana(), true)));
+		JobGameTests.when(h, s, () -> {
+			h.assertTrue(ev.stream().anyMatch(e -> e.startsWith("task_done") && e.contains("built a small wooden house")), "she built it: " + ev);
+			net.minecraft.world.phys.Vec3 him = s.owner().position();
+			double[] door = null;
+			double nearest = 99, farthest = -99;
+			for (BlockPos b : BlockPos.betweenClosed(h.absolutePos(new BlockPos(-16, 0, -16)), h.absolutePos(new BlockPos(27, 4, 27)))) {
+				BlockState st = h.getLevel().getBlockState(b);
+				double[] at = BuildPlanGameTests.fromHim(him, yaw, b);
+				if (st.getBlock() instanceof DoorBlock) door = at;
+				if (st.is(BlockTags.PLANKS) || st.is(BlockTags.LOGS)) { nearest = Math.min(nearest, at[0]); farthest = Math.max(farthest, at[0]); }
+			}
+			h.assertTrue(door != null, "the house has a door");
+			double gap = door[0] - 0.5, line = gap * Math.tan(Math.toRadians(net.minecraft.util.Mth.wrapDegrees(yaw - net.minecraft.core.Direction.fromYRot(yaw).toYRot())));
+			OpenNpc.LOG.info("[test] house ahead: the door is {} blocks ahead and {} to the right (his look: {}), the walls from {} to {}, events {}", gap, door[1], line, nearest, farthest, ev);
+			h.assertTrue(gap >= 3.4 && gap <= 12.6, "ahead of him, 4 to 12 blocks (" + gap + ")");
+			h.assertTrue(Math.abs(door[1] - line) <= 1.1, "the door is where he looks (" + door[1] + " to the right, his look is " + line + ")");
+			h.assertTrue(door[0] <= nearest + 0.01 && farthest > door[0] + 3.5, "the door is on the side toward him");
+		});
+	}
+
 	@GameTest(environment = "opennpc-test:farm_plant", maxTicks = 4000)
 	public void makes_a_hoe_and_plants_a_field(GameTestHelper h) {
 		List<String> ev = new ArrayList<>();

@@ -190,14 +190,14 @@ public class HouseSceneTest implements FabricClientGameTest {
 	private static String f(double v) { return String.format(Locale.ROOT, "%.3f", v); }
 
 	/** The player's eyes at a view of the house (he hangs in the air, flying). */
-	private static void view(ClientGameTestContext ctx, TestSingleplayerContext sp, BlockPos origin, double[] cam) {
+	static void view(ClientGameTestContext ctx, TestSingleplayerContext sp, BlockPos origin, double[] cam) {
 		hold(ctx, sp, origin, cam);
 		ctx.runOnClient(mc -> mc.options.fov().set(Math.max(30, (int) Math.round(cam[5]))));   // (the game's setting stops at 30: a narrower view is cut out of the picture afterwards)
 		ctx.waitTicks(5);
 	}
 
 	/** Puts him back at the view if he has drifted from it, flying on both sides (the client moves him: with its flying off he falls). */
-	private static void hold(ClientGameTestContext ctx, TestSingleplayerContext sp, BlockPos origin, double[] cam) {
+	static void hold(ClientGameTestContext ctx, TestSingleplayerContext sp, BlockPos origin, double[] cam) {
 		double x = origin.getX() + cam[0], y = origin.getY() + cam[1] - 1.62, z = origin.getZ() + cam[2];
 		ctx.runOnClient(mc -> { if (mc.player != null) { mc.player.getAbilities().flying = true; mc.player.setDeltaMovement(0, 0, 0); } });
 		boolean there = sp.getServer().computeOnServer(server -> {
@@ -257,7 +257,7 @@ public class HouseSceneTest implements FabricClientGameTest {
 	private static int settleTicks = 0;
 
 	/** Waits for the world around him to be drawn; a far view can take longer than the wait allows, and then it goes on anyway. */
-	private static void settle(ClientGameTestContext ctx, TestSingleplayerContext sp) {
+	static void settle(ClientGameTestContext ctx, TestSingleplayerContext sp) {
 		if (settleTicks > 0) { ctx.waitTicks(settleTicks); return; }
 		try { CompanionClientTest.waitForChunksRender(sp); } catch (Throwable e) { OpenNpc.LOG.info("[house] the world was still being drawn after the wait: going on"); ctx.waitTicks(100); }
 	}
@@ -288,7 +288,7 @@ public class HouseSceneTest implements FabricClientGameTest {
 		int wide = 1280, high = 720;
 		if (opt.has("size")) { wide = opt.getAsJsonArray("size").get(0).getAsInt(); high = opt.getAsJsonArray("size").get(1).getAsInt(); }
 		ctx.getInput().resizeWindow(wide, high);
-		int far = Math.max(2, Math.min(16, num(opt, "far", 8)));
+		int far = Math.max(2, Math.min(32, num(opt, "far", 8)));   // (32 chunks: a palace seen from afar)
 		ctx.runOnClient(mc -> {
 			hideGui(mc.options);
 			mc.options.bobView().set(false);

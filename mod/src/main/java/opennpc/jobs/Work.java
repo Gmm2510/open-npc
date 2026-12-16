@@ -51,6 +51,9 @@ public abstract class Work {
 	/** A long job that goes on while she is talked to: only being told to stop, or a new job, ends it (not "come" or "stay"). */
 	public boolean keepsGoing() { return false; }
 
+	/** A job she goes on with when the owner walks far off (else it ends when he is more than 72 blocks away). */
+	public boolean goesOnAlone() { return false; }
+
 	protected Status done(String result) {
 		this.result = result;
 		return Status.DONE;

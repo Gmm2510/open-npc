@@ -18,7 +18,8 @@
 		"fabric-client-gametest": [
 			"opennpc.test.CompanionClientTest",
 			"opennpc.test.CompanionSceneTest",
-			"opennpc.test.HouseSceneTest"
+			"opennpc.test.HouseSceneTest",
+			"opennpc.test.CarryOnSceneTest"
 		]
 	}
 }

@@ -511,8 +511,8 @@ public class CompanionEntity extends PathfinderMob implements InventoryCarrier {
 
 	private void runJob(ServerLevel level) {
 		ServerPlayer o = owner();
-		if (o != null && o.level() == level && this.distanceTo(o) > 72) { stopJob("the owner went too far away"); return; }
 		Work w = job;
+		if (o != null && o.level() == level && this.distanceTo(o) > 72 && !w.goesOnAlone()) { stopJob("the owner went too far away"); return; }
 		Work.Status st = w.tick(level);
 		if (st == Work.Status.RUNNING || job != w) return;
 		job = null;

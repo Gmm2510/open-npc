@@ -28,6 +28,7 @@ import org.jspecify.annotations.Nullable;
  * (a file there with the same name wins):
  *
  *   { "name": "cherry_house", "title": "a pink two-floor cherry house",
+ *     "say": "a pink house",           the words the owner says to get this one for sure: no other building has the same ones
  *     "description": "A cute pink cottage ...",   how it looks, in full: she picks the plan the owner means by it ("the pink house")
  *     "front": "south",                the side people look at (the plans here all face south, +z)
  *     "stages": ["the floor", ...],    the parts, in the order she builds them, in plain words
@@ -40,15 +41,21 @@ public final class Plan {
 	/** One block of the plan: where (in the plan's own numbers), what, and which stage it belongs to. */
 	public record Piece(BlockPos at, BlockState state, int stage) {}
 
+	/** How big a plan can be: buildings are copied at their real size, palaces too (320 blocks each way, a million blocks). */
+	public static final int MAX_SIDE = 320, MAX_BLOCKS = 1_000_000;
+
 	public static final List<String> SHIPPED = List.of("cherry_house");
 
-	/** What a building looks like, in words: how the owner can ask for it any way they like ("the pink house", "girl house"). */
-	public record About(String name, String title, String description) {}
+	/**
+	 * What a building looks like, in words: how the owner can ask for it any way they like ("the pink house", "girl house"), and
+	 * the words that get this one for sure ("a pink house"; {@code say}: no other building has the same ones).
+	 */
+	public record About(String name, String title, String description, String say) {}
 
 	/** The small wooden house she builds without a plan (she gets the wood herself): one of the buildings to pick from too. */
 	public static final About SMALL = new About("small", "a small wooden house", "A small plain wooden hut she makes from the trees"
 		+ " nearby: one room, 5 by 5 blocks, walls three high with log corners, two little windows, a flat wooden roof and one door."
-		+ " She chops the wood and crafts the planks and the door herself, so it needs nothing from anyone.");
+		+ " She chops the wood and crafts the planks and the door herself, so it needs nothing from anyone.", "a little hut");
 
 	/** Descriptions longer than this are cut where she is told about them (the AI reads them with every ask). */
 	static final int TOLD = 600;
@@ -126,13 +133,13 @@ public final class Plan {
 		for (JsonElement e : j.getAsJsonArray("blocks")) {
 			JsonArray b = e.getAsJsonArray();
 			int x = b.get(0).getAsInt(), y = b.get(1).getAsInt(), z = b.get(2).getAsInt();
-			if (x < 0 || y < 0 || z < 0 || x > 63 || y > 63 || z > 63) throw new IllegalArgumentException("a block is outside the plan (0 to 63 each way)");
+			if (x < 0 || y < 0 || z < 0 || x > MAX_SIDE - 1 || y > MAX_SIDE - 1 || z > MAX_SIDE - 1) throw new IllegalArgumentException("a block is outside the plan (0 to " + (MAX_SIDE - 1) + " each way)");
 			int stage = b.size() > 4 ? Math.max(0, Math.min(stages.size() - 1, b.get(4).getAsInt())) : 0;
 			pieces.add(new Piece(new BlockPos(x, y, z), palette.get(b.get(3).getAsInt()), stage));
 			mx = Math.max(mx, x); my = Math.max(my, y); mz = Math.max(mz, z);
 		}
 		if (pieces.isEmpty()) throw new IllegalArgumentException("the plan has no blocks");
-		if (pieces.size() > 6000) throw new IllegalArgumentException("the plan is too big (6000 blocks at most)");
+		if (pieces.size() > MAX_BLOCKS) throw new IllegalArgumentException("the plan is too big (" + MAX_BLOCKS + " blocks at most)");
 		BlockPos door = new BlockPos(mx / 2, 1, mz);
 		try {   // (not needed: one written wrong is left out, never a reason the plan can't be built)
 			if (j.has("door")) { JsonArray d = j.getAsJsonArray("door"); door = new BlockPos(d.get(0).getAsInt(), d.get(1).getAsInt(), d.get(2).getAsInt()); }
@@ -190,15 +197,15 @@ public final class Plan {
 	private static About about(String n, JsonObject j) {
 		String title = word(j, "title");
 		if (title.isEmpty()) title = "a house";
-		String d = word(j, "description");
-		return new About(n, title, d.isEmpty() ? title : d);   // (a plan without one is known by its title)
+		String d = word(j, "description"), say = word(j, "say");
+		return new About(n, title, d.isEmpty() ? title : d, say.isEmpty() ? title : say);   // (a plan without them is known by its title)
 	}
 
 	private static String word(JsonObject j, String k) {
 		try { return j.has(k) && j.get(k).isJsonPrimitive() ? j.get(k).getAsString().trim().replaceAll("\\s+", " ") : ""; } catch (Exception e) { return ""; }
 	}
 
-	/** The buildings for the AI, each with how it looks: "cherry_house: A cute pink cottage ...; small: A small plain wooden hut ...". */
+	/** The buildings for the AI, each with its words and how it looks: "cherry_house ("a pink house"): A cute pink cottage ...; small ...". */
 	public static String choices(@Nullable Path folder) {
 		List<String> l = new ArrayList<>();
 		for (About a : all(folder)) {
@@ -207,7 +214,7 @@ public final class Plan {
 				int cut = d.lastIndexOf(' ', TOLD);   // (at a word's end; a description with no spaces, as in some languages, is cut where it is)
 				d = d.substring(0, cut > TOLD / 2 ? cut : TOLD) + " ...";
 			}
-			l.add(a.name() + ": " + d);
+			l.add(a.name() + " (\"" + a.say() + "\"): " + d);
 		}
 		return String.join("; ", l);
 	}
@@ -225,9 +232,9 @@ public final class Plan {
 
 	/**
 	 * Which building the owner means, from loose words ("the pink house", "girl house", "the little wooden one"): the plan's own
-	 * name when it is one, else the one whose name, title and description share the most with the words (a word that is the
-	 * same counts more than one that only starts the same, "girl" and "girly"). "" when the words point at none, or at two
-	 * just as much.
+	 * name when it is one; else the one whose own words ({@code say}) were all said (of two, the one with more of them); else the
+	 * one whose name, title, words and description share the most with what was said (a word that is the same counts more than
+	 * one that only starts the same, "girl" and "girly"). "" when the words point at none, or at two just as much.
 	 */
 	public static String pick(String said, @Nullable Path folder) {
 		List<About> all = all(folder);
@@ -238,11 +245,23 @@ public final class Plan {
 		List<String> want = new ArrayList<>(words(said));
 		want.removeIf(FILLER::contains);
 		if (want.isEmpty()) return "";
+		// (its own words, all said: "build me a pink house" is the cherry house for sure, whatever else shares a word)
+		String called = "";
+		int most = 0;
+		boolean same = false;
+		for (About a : all) {
+			List<String> own = new ArrayList<>(new TreeSet<>(words(a.say())));
+			own.removeIf(FILLER::contains);
+			if (own.isEmpty() || !own.stream().allMatch(o -> want.stream().anyMatch(w -> w.equals(o) || alike(w, o)))) continue;
+			if (own.size() > most) { most = own.size(); called = a.name(); same = false; }
+			else if (own.size() == most) same = true;
+		}
+		if (!called.isEmpty() && !same) return called;
 		String best = "";
 		int top = 0;
 		boolean tie = false;
 		for (About a : all) {
-			List<String> has = words(a.name().replace('_', ' ') + " " + a.title() + " " + a.description());
+			List<String> has = words(a.name().replace('_', ' ') + " " + a.title() + " " + a.say() + " " + a.description());
 			int score = 0;
 			for (String w : new TreeSet<>(want)) {
 				if (has.contains(w)) score += 2;

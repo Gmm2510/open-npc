@@ -33,7 +33,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -539,8 +538,7 @@ public final class BuildPlan extends Work {
 		if (s.getBlock() != want.getBlock()) s = want;
 		level.setBlock(pos, s, Block.UPDATE_ALL);
 		walk = null;
-		SoundType sound = s.getSoundType();
-		level.playSound(null, pos, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+		Versions.playPlaceSound(level, pos, s);
 		c.swingArm();
 	}
 
@@ -740,8 +738,7 @@ public final class BuildPlan extends Work {
 		if (!free()) c.take(s -> s.is(item), 1);
 		showItem(item);
 		level.setBlock(feet, block.defaultBlockState(), Block.UPDATE_ALL);
-		SoundType sound = block.defaultBlockState().getSoundType();
-		level.playSound(null, feet, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+		Versions.playPlaceSound(level, feet, block.defaultBlockState());
 		c.swingArm();
 		c.setPos(feet.getX() + 0.5, feet.getY() + 1.0, feet.getZ() + 0.5);
 		c.setDeltaMovement(Vec3.ZERO);

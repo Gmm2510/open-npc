@@ -20,6 +20,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.PathType;
 import java.lang.reflect.Method;
 import java.util.Optional;
 
@@ -53,6 +54,18 @@ public final class Versions {
 	/** A sound by its id ("block.wood.place"), for the ones whose Java name moved (the blocks' sounds, in 26.4). */
 	public static SoundEvent sound(String id) {
 		return BuiltInRegistries.SOUND_EVENT.getOptional(Identifier.withDefaultNamespace(id)).orElseThrow();
+	}
+
+	/**
+	 * The space of a trapdoor (and of a lily pad and a big dripleaf), as the path finder calls it: PathType.TRAPDOOR up to
+	 * 26.3, renamed to DROP_DOWN in 26.4.
+	 */
+	public static PathType trapdoorSpace() {
+		try {
+			return PathType.valueOf("TRAPDOOR");
+		} catch (IllegalArgumentException renamed) {
+			return PathType.valueOf("DROP_DOWN");
+		}
 	}
 
 	/**

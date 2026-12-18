@@ -46,6 +46,7 @@ import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 import opennpc.OpenNpc;
 import opennpc.jobs.Fight;
+import opennpc.jobs.Versions;
 import opennpc.jobs.Work;
 import org.jspecify.annotations.Nullable;
 
@@ -106,7 +107,7 @@ public class CompanionEntity extends PathfinderMob implements InventoryCarrier {
 			nav.setCanFloat(true);
 		}
 		this.setPathfindingMalus(PathType.WATER, 4.0F);
-		this.setPathfindingMalus(PathType.TRAPDOOR, -1.0F);   // (never into an open trapdoor's space: a path can't start from in there, so she'd be stuck)
+		this.setPathfindingMalus(Versions.trapdoorSpace(), -1.0F);   // (never into an open trapdoor's space: a path can't start from in there, so she'd be stuck)
 		this.moveControl = new SmoothMoveControl(this);
 	}
 
